@@ -1,8 +1,8 @@
 """
-Background delivery for Wine/Proton apps: finds the app's prefix and wine from its process, and
-runs wine-helper.ahk there (on the app's own wineserver) through a portable AutoHotkey, which sends
-each burst with Wine's SendInput. See wine-helper.ahk for why that reaches the app while you're in
-another window, and the protocol.
+Brief switch for Wine/Proton apps: finds the app's prefix and wine from its process, and runs
+wine-helper.ahk there (on the app's own wineserver) through a portable AutoHotkey, which activates
+the app inside Wine and sends each burst with Wine's SendInput. See wine-helper.ahk for why, and
+the protocol.
 
 The portable AutoHotkey is downloaded once, on first use, into ~/.local/share/alttabsucks/ahk
 (the same zip dev-scripts/run-ahk-tests.sh uses).
@@ -156,7 +156,7 @@ class WineSender:
         reply = self._call(burst_line(resolved))
         if reply.startswith("notfg"):
             other = reply[6:] or "nothing"
-            raise NotNow(f"Wine's active window is {other}, not {self.app.exe_name}: click into it once")
+            raise NotNow(f"{self.app.exe_name} wouldn't become Wine's active window ({other} is), trying again")
         if reply != "ok":
             raise NotNow(reply)
 

@@ -1,14 +1,18 @@
-; wine-helper.ahk - runs inside a Wine/Proton app's prefix, on its wineserver, for linux/bginput
-; (wine_target.py starts it with that app's own wine and a portable AutoHotkey). Input sent here
-; goes through Wine's own SendInput, which delivers it to Wine's foreground window as if it came
-; from the keyboard and mouse, mouse look included, while you're in another app on the desktop:
-; Wine keeps its last active window as its foreground when the desktop's focus moves elsewhere.
+; wine-helper.ahk - runs inside a Wine/Proton app's prefix, on its wineserver, for linux/bginput's
+; brief switch (wine_target.py starts it with that app's own wine and a portable AutoHotkey).
+;
+; Why from inside Wine: once you leave a Wine game, Wine makes its desktop window its active
+; window. Activating the game from here makes it Wine's active window again (Wine also asks KWin to
+; bring it forward; background_input.py puts your window back right after), and input sent through
+; Wine's SendInput then goes straight to the game: keys and mouse look, without moving your desktop
+; pointer. Bringing the game forward through KWin instead and typing through /dev/uinput doesn't
+; reach it (the pointer stays on your monitor and the game hasn't grabbed input yet).
 ;
 ; Reads commands on stdin, one per line, answers each on stdout:
 ;   target EXE                     the app to send to (its process name, e.g. StarCitizen.exe)
-;   burst STEP|STEP|...            STEP: down KEY, up KEY, wait MS, move DX DY, click BUTTON
-;                                  -> "ok", or "notfg EXE" when Wine's foreground is another app
-;                                  (nothing sent then: it would go there)
+;   burst STEP|STEP|...            STEP: down KEY, up KEY, wait MS, move DX DY, click BUTTON;
+;                                  activates the app first -> "ok", or "notfg EXE" when it
+;                                  wouldn't become active (nothing sent: it would go to EXE)
 ;   fg                             -> "fg EXE"
 ; Exits when stdin closes.
 
@@ -30,6 +34,7 @@ Foreground() {
 }
 
 target := ""
+settleMs := 150
 Reply("ready")
 ; ReadLine blocks until a line comes; "" only when stdin closed (no command is empty). AtEOF
 ; can't be used: on a pipe it's true whenever nothing is waiting yet.
@@ -47,10 +52,13 @@ loop {
         case "fg":
             Reply("fg " Foreground())
         case "burst":
-            fg := Foreground()
-            if target != "" && fg != target {
-                Reply("notfg " fg)
-                continue
+            if target != "" && Foreground() != target {
+                try WinActivate("ahk_exe " target)
+                if !WinWaitActive("ahk_exe " target, , 1) {
+                    Reply("notfg " Foreground())
+                    continue
+                }
+                Sleep(settleMs)  ; the game picks its input back up a moment after activation
             }
             try {
                 for step in StrSplit(arg, "|") {

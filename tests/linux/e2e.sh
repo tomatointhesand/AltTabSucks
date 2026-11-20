@@ -129,7 +129,7 @@ if [ "$PHASE" = main ]; then
     sleep 3
     desk '(kate >/dev/null 2>&1 &)'
     sleep 4
-    desk '(python3 ~/alttabsucks/linux/bginput/background_input.py --target org.kde.konsole --steps "press h; press i; press Enter; loop" --mode switch --idle 1 --report /tmp/bgi-report.json >/dev/null 2>&1 &)'
+    desk '(python3 ~/alttabsucks/linux/bginput/background_input.py --target org.kde.konsole --steps "press h; press i; press Enter; loop" --idle 1 --report /tmp/bgi-report.json >/dev/null 2>&1 &)'
     sleep 3
     "$V" screenshot "$SHOTS/background-input.png"
     check "a brief-switch routine types into a window that isn't in front" wait_for 20 vm "grep -qx hi /tmp/bgi-typed.txt"
