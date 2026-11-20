@@ -113,8 +113,8 @@ def default_routines():
     return [
         r("Nudge the mouse", "# a small random mouse move every 8 to 12 seconds\nmove -50..50 -50..50\nwait 8s..12s"),
         r("Tap a key", "# a Space press about once a minute\npress Space\nwait 50s..70s"),
-        r("Look around", "# once: toggle the view, then hold z while the mouse drifts, every 10 s\n"
-                         "press F4\nloop\ndown z\nwait 50\nmove 1..100 1..100\nwait 50\nup z\nwait 10s"),
+        r("Look around", "# every 10 s: F4, then hold z while the mouse drifts\n"
+                         "press F4\nwait 100\ndown z\nwait 50\nmove 1..100 1..100\nwait 50\nup z\nwait 10s"),
     ]
 
 
