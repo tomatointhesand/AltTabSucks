@@ -699,6 +699,12 @@ function waitForTabOrOpen(resourceClass, profileName, cleanPatterns, openUrl, de
 var TAB_SEARCH_POLL_MS = 50;
 var TAB_SEARCH_MAX_OPEN_MS = 10 * 60 * 1000;  // stop polling if a popup is somehow left open
 
+// backgroundInput bindings: background input's picker, or stop its running routine
+// (linux/bginput/background_input.py, started by the bridge).
+function backgroundInput() {
+    bridgeCall("ToggleBackgroundInput", [], function () {});
+}
+
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
     var geo = g ? { x: g.x, y: g.y, width: g.width, height: g.height } : workspace.activeScreen.geometry;

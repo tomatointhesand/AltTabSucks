@@ -116,6 +116,26 @@ if [ "$PHASE" = main ]; then
     "$V" screenshot "$SHOTS/hotkeys.png"
     vm 'pkill -x kate; pkill -x dolphin; true'
 
+    # ---- background input (linux/bginput) ---------------------------------------------------------
+    check "the starter set has the background input hotkey" vm "grep -q 'Ctrl+Alt+Shift+U.*backgroundInput();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
+    "$V" key ctrl-alt-shift-u
+    check "Ctrl+Alt+Shift+U opens the background input picker" wait_for 20 vm "pgrep -f '[b]ginput/background_input.py' >/dev/null"
+    vm "pkill -f '[b]ginput/background_input.py'; true"
+    # Brief switch types through /dev/uinput, which a stock Arch session can't open: the udev rule
+    # its error message gives (Steam's device rules usually include the same).
+    "$V" root "echo 'KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' > /etc/udev/rules.d/60-alttabsucks-uinput.rules; modprobe uinput; udevadm control --reload; udevadm trigger --action=add /sys/class/misc/uinput; sleep 1" >/dev/null
+    vm 'rm -f /tmp/bgi-typed.txt /tmp/bgi-report.json'
+    desk '(konsole -e bash -c "cat > /tmp/bgi-typed.txt" >/dev/null 2>&1 &)'
+    sleep 3
+    desk '(kate >/dev/null 2>&1 &)'
+    sleep 4
+    desk '(python3 ~/alttabsucks/linux/bginput/background_input.py --target org.kde.konsole --steps "press h; press i; press Enter; loop" --mode switch --idle 1 --report /tmp/bgi-report.json >/dev/null 2>&1 &)'
+    sleep 3
+    "$V" screenshot "$SHOTS/background-input.png"
+    check "a brief-switch routine types into a window that isn't in front" wait_for 20 vm "grep -qx hi /tmp/bgi-typed.txt"
+    check "  ...and the window you were in is back in front" wait_for 10 vm "grep -q '\"activeAfter\": \"org.kde.kate\"' /tmp/bgi-report.json"
+    vm "pkill -x kate; pkill -x konsole; true"
+
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"
     desk '(python3 ~/alttabsucks/linux/startup/startup_manager.py --run >/dev/null 2>&1 &)'

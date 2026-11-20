@@ -97,7 +97,7 @@ try {
         "taking them over moves the Windows startup entries into startup.json, after AltTabSucks" (Get-Content $SmConfig -Raw -ErrorAction SilentlyContinue)
     Check ((Get-ItemProperty $ApprovedRun -ErrorAction SilentlyContinue)."E2E Notepad"[0] -eq 3) "  ...and turns them off in Windows startup"
 
-    Check (Wait-Until { (Get-Content $driverOut -Raw) -match "answered both" } 60) "first launch asks for a browser, then about the default browser" (Get-Content $driverOut -Raw -ErrorAction SilentlyContinue)
+    Check (Wait-Until { (Get-Content $driverOut -Raw) -match "answered (both|the browser choice)" } 60) "first launch asks for a browser, then about the default browser unless it already is" (Get-Content $driverOut -Raw -ErrorAction SilentlyContinue)
     Check (Wait-Until { Test-Path (Join-Path $Repo "lib\config.ahk") } 10) "choosing a browser writes lib\config.ahk"
     # Edge only runs this working tree's extension when started with --load-extension (see the
     # "browser extension" section below), and an extension loaded that way is dropped again by a
@@ -505,7 +505,8 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
         $popup = "chrome-extension://$extId/popup.html"
         Invoke-RestMethod -Method Put "http://127.0.0.1:$cdpPort/json/new?$popup" -TimeoutSec 5 | Out-Null
         Connect-Cdp $cdpPort "$popup*" 10
-        Wait-Until { (Invoke-Js 'document.readyState') -eq "complete" } 10 | Out-Null
+        # The link itself, not readyState: the page can report complete before its body is there.
+        Wait-Until { (Invoke-Js '!!document.getElementById("hotkeys-page")') -eq $true } 10 | Out-Null
         Invoke-Js 'document.getElementById("hotkeys-page").click(); true' | Out-Null
         Disconnect-Cdp
     }

@@ -33,9 +33,10 @@ if !ClickUntilClosed(choice, "Button1") {
     ExitApp(1)
 }
 
+; Only asked when the chosen browser isn't Windows' default already (the VM's Edge usually is).
 if !(prompt := WinWait("Set default browser?", , 15)) {
-    Log("no default-browser prompt")
-    ExitApp(1)
+    Log("answered the browser choice (no default-browser prompt: already the default)")
+    ExitApp(0)
 }
 if !ClickUntilClosed(prompt, "Button2") {  ; Yes, No
     Log("default-browser prompt didn't close")

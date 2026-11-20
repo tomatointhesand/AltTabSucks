@@ -1,0 +1,73 @@
+; wine-helper.ahk - runs inside a Wine/Proton app's prefix, on its wineserver, for linux/bginput
+; (wine_target.py starts it with that app's own wine and a portable AutoHotkey). Input sent here
+; goes through Wine's own SendInput, which delivers it to Wine's foreground window as if it came
+; from the keyboard and mouse, mouse look included, while you're in another app on the desktop:
+; Wine keeps its last active window as its foreground when the desktop's focus moves elsewhere.
+;
+; Reads commands on stdin, one per line, answers each on stdout:
+;   target EXE                     the app to send to (its process name, e.g. StarCitizen.exe)
+;   burst STEP|STEP|...            STEP: down KEY, up KEY, wait MS, move DX DY, click BUTTON
+;                                  -> "ok", or "notfg EXE" when Wine's foreground is another app
+;                                  (nothing sent then: it would go there)
+;   fg                             -> "fg EXE"
+; Exits when stdin closes.
+
+#Requires AutoHotkey v2.0
+#NoTrayIcon
+#SingleInstance Off
+SendMode("Input")
+CoordMode("Mouse", "Screen")
+
+stdin := FileOpen("*", "r")
+stdout := FileOpen("*", "w")
+Reply(s) {
+    stdout.WriteLine(s)
+    stdout.Read(0)  ; flush
+}
+Foreground() {
+    try return WinGetProcessName("A")
+    return ""
+}
+
+target := ""
+Reply("ready")
+; ReadLine blocks until a line comes; "" only when stdin closed (no command is empty). AtEOF
+; can't be used: on a pipe it's true whenever nothing is waiting yet.
+loop {
+    line := Trim(stdin.ReadLine(), " `r`n")
+    if line = ""
+        break
+    sp := InStr(line, " ")
+    cmd := sp ? SubStr(line, 1, sp - 1) : line
+    arg := sp ? SubStr(line, sp + 1) : ""
+    switch cmd {
+        case "target":
+            target := arg
+            Reply("ok")
+        case "fg":
+            Reply("fg " Foreground())
+        case "burst":
+            fg := Foreground()
+            if target != "" && fg != target {
+                Reply("notfg " fg)
+                continue
+            }
+            try {
+                for step in StrSplit(arg, "|") {
+                    w := StrSplit(step, " ")
+                    switch w[1] {
+                        case "down": Send("{Blind}{" w[2] " down}")
+                        case "up": Send("{Blind}{" w[2] " up}")
+                        case "wait": Sleep(Integer(w[2]))
+                        case "move": MouseMove(Integer(w[2]), Integer(w[3]), 0, "R")
+                        case "click": Click(w[2])
+                    }
+                }
+                Reply("ok")
+            } catch as e
+                Reply("error " e.Message)
+        default:
+            Reply("error unknown command " cmd)
+    }
+}
+ExitApp(0)
