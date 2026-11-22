@@ -66,9 +66,17 @@ def url_matches_pattern(url, pattern):
     etc., is a deliberately different match, consistent with how urlPatterns already lets callers
     OR multiple exact variants together, e.g. ["calendar.google.com", "mail.google.com"]). It also
     requires a boundary right after the pattern — end of string, or one of "/:?#" — so
-    "youtube.com" doesn't also match an unrelated "youtube.company.com"."""
+    "youtube.com" doesn't also match an unrelated "youtube.company.com".
+
+    A trailing "/" on the pattern is dropped: the extension reports URLs cut to origin + first path
+    segment with no trailing slash (a site's root page is "http://localhost:8081"), so a pattern
+    written as a URL, "http://localhost:8081/", would otherwise never match its own tab, and the
+    hotkey would take the no-match path (bring a window forward, ask the extension to open the URL,
+    which then finds the tab and switches to it: the windows flash by on every press)."""
     u = _strip_scheme_and_www(url)
-    p = _strip_scheme_and_www(str(pattern))
+    p = _strip_scheme_and_www(str(pattern)).rstrip("/")
+    if not p:
+        return False
     if not u.startswith(p):
         return False
     return len(u) == len(p) or u[len(p)] in "/:?#"

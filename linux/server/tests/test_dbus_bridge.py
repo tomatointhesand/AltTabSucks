@@ -57,6 +57,14 @@ class TestUrlMatchesPattern(unittest.TestCase):
     def test_subdomain_pattern_matches_its_own_subdomain(self):
         self.assertTrue(url_matches_pattern("https://music.youtube.com/watch", "music.youtube.com"))
 
+    def test_trailing_slash_on_the_pattern(self):
+        # The extension reports a site's root page with no trailing slash.
+        self.assertTrue(url_matches_pattern("http://localhost:8081", "http://localhost:8081/"))
+        self.assertTrue(url_matches_pattern("http://localhost:8081/grafana", "localhost:8081/"))
+        self.assertTrue(url_matches_pattern("https://www.google.com/maps", "google.com/maps/"))
+        self.assertFalse(url_matches_pattern("http://localhost:8082", "localhost:8081/"))
+        self.assertFalse(url_matches_pattern("http://localhost:8081", "/"))
+
     def test_subdomain_pattern_does_not_match_bare_domain(self):
         self.assertFalse(url_matches_pattern("https://youtube.com/watch", "music.youtube.com"))
 
