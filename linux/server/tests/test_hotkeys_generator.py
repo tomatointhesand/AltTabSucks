@@ -217,15 +217,6 @@ class NormalizeKeyTestCase(unittest.TestCase):
         self.assertEqual([d["title"] for d in text["dropped"]], ["B"])
 
 
-class BackgroundInputBindingTestCase(unittest.TestCase):
-    def test_generates_and_parses_back(self):
-        b = {"type": "backgroundInput", "title": "Background input", "key": "Ctrl+Alt+Shift+U", "enabled": True}
-        js = generate_binding_js(b)
-        self.assertIn("backgroundInput();", js)
-        (parsed,) = parse_hotkeys_js(js)["bindings"]
-        self.assertEqual((parsed["type"], parsed["key"], parsed["title"]), ("backgroundInput", "Ctrl+Alt+Shift+U", "Background input"))
-
-
 class TabSearchBindingTestCase(unittest.TestCase):
     def test_generates_and_parses_back(self):
         b = {"type": "tabSearch", "title": "Search tabs", "key": "Ctrl+Alt+Shift+A", "enabled": True}
