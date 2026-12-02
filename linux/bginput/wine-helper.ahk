@@ -35,6 +35,31 @@ Foreground() {
 
 target := ""
 settleMs := 150
+held := Map()  ; keys the routine pressed and hasn't released yet (it may hold one across bursts)
+held.CaseSense := false
+; A modifier Wine thinks is down but the routine didn't press is stuck, not held: Wine keeps its own
+; key state, so an Alt you let go of while another window had focus (say, the picker that the
+; Ctrl+Alt+Shift+U hotkey opens) stays down for Wine, and {Blind} below adds it to every key sent,
+; which once turned a routine's F4 into Alt+F4 and closed Star Citizen. Bursts only run after
+; you've been idle, so releasing those before each burst can't let go of a key you're holding.
+modifierGroups := [
+    ["LAlt", "RAlt", "Alt"],
+    ["LCtrl", "RCtrl", "Ctrl", "Control", "LControl", "RControl"],
+    ["LShift", "RShift", "Shift"],
+    ["LWin", "RWin"],
+]
+ReleaseStuckModifiers() {
+    for group in modifierGroups {
+        heldByRoutine := false
+        for name in group
+            if held.Has(name)
+                heldByRoutine := true
+        if heldByRoutine
+            continue
+        ; Unconditional: GetKeyState may not see Wine's stale state, and a stray key-up is harmless.
+        Send("{Blind}{" group[1] " up}{" group[2] " up}")
+    }
+}
 Reply("ready")
 ; ReadLine blocks until a line comes; "" only when stdin closed (no command is empty). AtEOF
 ; can't be used: on a pipe it's true whenever nothing is waiting yet.
@@ -61,11 +86,17 @@ loop {
                 Sleep(settleMs)  ; the game picks its input back up a moment after activation
             }
             try {
+                ReleaseStuckModifiers()
                 for step in StrSplit(arg, "|") {
                     w := StrSplit(step, " ")
                     switch w[1] {
-                        case "down": Send("{Blind}{" w[2] " down}")
-                        case "up": Send("{Blind}{" w[2] " up}")
+                        case "down":
+                            Send("{Blind}{" w[2] " down}")
+                            held[w[2]] := true
+                        case "up":
+                            Send("{Blind}{" w[2] " up}")
+                            if held.Has(w[2])
+                                held.Delete(w[2])
                         case "wait": Sleep(Integer(w[2]))
                         case "move": MouseMove(Integer(w[2]), Integer(w[3]), 0, "R")
                         case "click": Click(w[2])
