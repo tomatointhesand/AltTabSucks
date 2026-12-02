@@ -91,8 +91,16 @@ case "${1:-}" in
         echo "$NAME is stopped"
         ;;
     reboot)
+        # Wait for a new boot ID rather than for SSH to drop: this VM reboots fast enough that
+        # polling caught SSH down too rarely, and the loop sat out its whole timeout every run.
+        boot_id() { ssh_vm "cat /proc/sys/kernel/random/boot_id" 2>/dev/null; }
+        old="$(boot_id)"
         ssh -F "$SSH_CONFIG" archvm-root "systemctl reboot" 2>/dev/null || true
-        for _ in $(seq 1 60); do ssh_vm "exit 0" 2>/dev/null || break; sleep 2; done  # until it's going down
+        for _ in $(seq 1 90); do
+            new="$(boot_id)"
+            [ -n "$new" ] && [ "$new" != "$old" ] && break
+            sleep 2
+        done
         wait_ssh && wait_desktop && echo "$NAME is back up"
         ;;
     reset)
