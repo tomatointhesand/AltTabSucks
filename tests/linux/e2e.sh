@@ -132,7 +132,8 @@ if [ "$PHASE" = main ]; then
 
 elif [ "$PHASE" = logon ]; then
     # ---- after a reboot -----------------------------------------------------------------------
-    check "at logon, the startup manager runs and records the run" wait_for 120 vm "test -s ~/.local/state/alttabsucks/startup-history.jsonl"
+    # The file already has the manual run's row from before the reboot: wait for the logon run's own.
+    check "at logon, the startup manager runs and records the run" wait_for 120 vm "tail -1 ~/.local/state/alttabsucks/startup-history.jsonl 2>/dev/null | grep -q '\"trigger\": *\"logon\"'"
     "$V" screenshot "$SHOTS/logon.png"
     check "  ...as a logon run, with its time since logon and boot" vm "tail -1 ~/.local/state/alttabsucks/startup-history.jsonl | python3 -c \"import json,sys; r=json.load(sys.stdin); assert r['trigger']=='logon' and isinstance(r['logonToStartMs'], int) and r['bootToStartMs'] > r['logonToStartMs'] >= 0, r\""
     check "  ...AltTabSucks ready" test "$(last_item AltTabSucks status)" = ready
