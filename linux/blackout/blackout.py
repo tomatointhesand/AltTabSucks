@@ -20,7 +20,8 @@ COUNTDOWN_SECONDS unless you touch it (then it waits for Start or Enter; Esc can
           reshuffle windows. Under the overlay everything keeps running; background input's Wine
           path sends inside Wine, so an idle routine doesn't lift it.
   sleep   KWin's per-output DPMS (dpms.py). KWin wakes every sleeping monitor on the next real key
-          press or mouse move, anywhere. Not offered for the monitor a fullscreen game is on.
+          press or mouse move, anywhere. On the monitor a fullscreen game is on, the chooser warns
+          that it may pause the game until the monitor wakes (untested either way).
   on      left alone. While one is, the blackout doesn't take the keyboard (you may be typing
           there): it lifts when the mouse moves or clicks over a black monitor, or on the hotkey.
 """
@@ -160,7 +161,7 @@ def main():
                     desktop = {}
                 self._hold()
                 monitors = self.monitors()
-                choices = L.initial_choices(list(monitors), L.load_choices(), L.game_outputs(desktop))
+                choices = L.initial_choices(list(monitors), L.load_choices())
                 if args.now:
                     self.apply(choices)
                 else:
@@ -294,7 +295,8 @@ def main():
                     d.add_css_class("bo-dim")
                     desc.append(d)
                 if c in self.games:
-                    w = Gtk.Label(label=f"{self.games[c][:40]} is fullscreen here: no sleep", xalign=0)
+                    w = Gtk.Label(label=f"{self.games[c][:40]} is fullscreen here: Sleep may pause it until the monitor wakes",
+                                  xalign=0, wrap=True, max_width_chars=36)
                     w.add_css_class("bo-warn")
                     desc.append(w)
                 grid.attach(desc, 0, row, 1, 1)
@@ -305,7 +307,6 @@ def main():
                         b.set_group(group)
                     group = group or b
                     b.set_active(self.choices[c] == choice)
-                    b.set_sensitive(not (choice == "sleep" and c in self.games))
                     b.connect("toggled", self.on_toggle, c, choice)
                     grid.attach(b, 1 + col, row, 1, 1)
                     self.buttons[(c, choice)] = b

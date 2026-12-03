@@ -41,17 +41,12 @@ def save_choices(choices: dict, path: Path = None):
     tmp.replace(path)
 
 
-def initial_choices(connectors, saved: dict, game_outputs) -> dict:
+def initial_choices(connectors, saved: dict) -> dict:
     """What the chooser opens with: the last accepted choice per monitor, black for one it hasn't
-    seen. A monitor showing a fullscreen game can't sleep (with its output off, KWin stops
-    presenting there and a game waiting on vsync can stall): black instead."""
-    out = {}
-    for c in connectors:
-        choice = saved.get(c, "black")
-        if choice == "sleep" and c in game_outputs:
-            choice = "black"
-        out[c] = choice
-    return out
+    seen. A monitor showing a fullscreen game can still sleep: the chooser only warns (with its
+    output off KWin stops presenting there, which may pause a game that waits on vsync until the
+    monitor wakes; untested, and sleep is what an OLED wants)."""
+    return {c: saved.get(c, "black") for c in connectors}
 
 
 def grabs_keyboard(choices: dict) -> bool:

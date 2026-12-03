@@ -28,12 +28,10 @@ class ShouldDismissTestCase(unittest.TestCase):
 
 class ChoicesTestCase(unittest.TestCase):
     def test_initial(self):
-        self.assertEqual(L.initial_choices(["DP-5", "DP-4"], {}, {}), {"DP-5": "black", "DP-4": "black"}, "first time: all black")
-        saved = {"DP-5": "black", "DP-4": "sleep", "HDMI-A-2": "on", "DP-9": "sleep"}
-        self.assertEqual(L.initial_choices(["DP-5", "DP-4", "HDMI-A-2"], saved, {}),
-                         {"DP-5": "black", "DP-4": "sleep", "HDMI-A-2": "on"}, "sticky, unplugged ones dropped")
-        self.assertEqual(L.initial_choices(["DP-5", "DP-4"], {"DP-5": "sleep"}, {"DP-5": "Star Citizen"}),
-                         {"DP-5": "black", "DP-4": "black"}, "a fullscreen game's monitor doesn't sleep")
+        self.assertEqual(L.initial_choices(["DP-5", "DP-4"], {}), {"DP-5": "black", "DP-4": "black"}, "first time: all black")
+        saved = {"DP-5": "sleep", "DP-4": "sleep", "HDMI-A-2": "on", "DP-9": "sleep"}
+        self.assertEqual(L.initial_choices(["DP-5", "DP-4", "HDMI-A-2"], saved),
+                         {"DP-5": "sleep", "DP-4": "sleep", "HDMI-A-2": "on"}, "sticky, unplugged ones dropped")
 
     def test_keyboard(self):
         self.assertTrue(L.grabs_keyboard({"a": "black", "b": "sleep"}))
