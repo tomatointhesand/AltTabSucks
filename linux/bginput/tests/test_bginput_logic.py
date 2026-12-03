@@ -141,7 +141,12 @@ def runner(text, mode="background", sender=None, desktop=None, **kw):
     clock = [100.0]
     r = Runner(L.plan(L.parse(text), mode), sender or FakeSender(), desktop or FakeDesktop(), mode=mode,
                rnd=lambda lo, hi: lo, clock=lambda: clock[0], **kw)
+    r.clock_now = clock  # tests move time on with advance(r, ms)
     return r
+
+
+def advance(r, ms):
+    r.clock_now[0] += ms / 1000
 
 
 class RunnerTestCase(unittest.TestCase):
@@ -149,9 +154,12 @@ class RunnerTestCase(unittest.TestCase):
         r = runner(RANDOM_LOOKING)
         self.assertEqual(r.step(), 10)  # the F4 press, nothing to wait for after it
         self.assertEqual(r.sender.sent[0], [("down", "F4"), ("wait", 50), ("up", "F4")])
+        advance(r, 10)
         self.assertEqual(r.step(), 10000)
         self.assertEqual(r.sender.sent[1], [("down", "z"), ("wait", 50), ("move", 1, 1), ("wait", 50), ("up", "z")])
         self.assertIn("z↓ · mouse +1,+1 · z↑", r.last_line)
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "not due yet")
+        advance(r, 10000)
         self.assertEqual(r.step(), 10000)  # repeats
         self.assertEqual(r.sent, 3)
         self.assertEqual(r.held, {})
@@ -185,6 +193,7 @@ class RunnerTestCase(unittest.TestCase):
         self.assertEqual(r.step(), 10000, "sent")
         self.assertEqual(r.sent, 1)
         d.idle = 73000  # still away 10 s later: the next one goes on its normal rhythm
+        advance(r, 10000)
         self.assertEqual(r.step(), 10000)
         self.assertEqual(r.sent, 2)
 
@@ -230,6 +239,28 @@ class RunnerTestCase(unittest.TestCase):
         self.assertIn("sends anyway in 59 s", r.status_line())
         self.assertEqual(r.sent, 0)
 
+    def test_your_input_in_the_window_moves_the_next_burst_back(self):
+        # The trace that showed it: a burst at 12:31:49, then you played in the game. Real input
+        # there resets its idle timer, so the next burst moves to a full interval after it.
+        d = FakeDesktop()
+        d.idle = 5000
+        r = runner("press x; wait 60s", mode="switch", desktop=d, idle_ms=3000)
+        self.assertEqual(r.step(), 60000)
+        advance(r, 30000)
+        d.active, d.idle = True, 0  # into the game, playing
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        advance(r, 20000)
+        r.step()  # still playing, 50 s after the burst
+        d.active = False  # out again, busy
+        self.assertTrue(r.status_line().startswith("next in 60 s"), r.status_line())
+        advance(r, 59000)
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertEqual(r.sent, 1, "not due until 60 s after your last input in the game")
+        d.idle = 4000
+        advance(r, 1000)
+        self.assertEqual(r.step(), 60000)
+        self.assertEqual(r.sent, 2)
+
     def test_switch_waits_for_idle(self):
         d = FakeDesktop()
         d.idle = 500
@@ -257,6 +288,7 @@ class RunnerTestCase(unittest.TestCase):
         clock[0] += 1.5
         self.assertEqual(r.step(), 2000, "sent")
         self.assertEqual(r.sent, 1)
+        clock[0] += 2  # the burst's wait 2s: now the next one is due
         self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the next burst waits afresh")
         self.assertIn("sends anyway in 60 s", r.status)
 

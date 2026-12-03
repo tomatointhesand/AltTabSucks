@@ -52,6 +52,7 @@ class Runner:
         self.next_at = clock()
         self.why = ""                  # why it ended: "done", "the window closed", ...
         self.waiting_since = None      # clock() when the due burst started waiting for you to pause
+        self.interval_ms = 0           # the wait after the last burst: how far your own input pushes the next
 
     @property
     def finished(self) -> bool:
@@ -64,6 +65,15 @@ class Runner:
         if not self.desktop.target_exists():
             self.why = "the window closed"
             return None
+        now = self.clock()
+        if now < self.next_at:
+            # Between bursts. Your own input in the window resets its idle timer just as a burst
+            # does, so while you're active in it the next burst moves to a full interval after
+            # your latest input (and coming out of it shows a fresh countdown).
+            if self.mode == "switch" and self.desktop.target_active() and self.desktop.idle_ms() < self.idle_ms:
+                self.next_at = max(self.next_at, now + self.interval_ms / 1000)
+            self.status = ""
+            return min(self.IDLE_POLL_MS, max(10, int((self.next_at - now) * 1000) + 1))
         if self.mode == "switch" and self.desktop.target_active():
             # In front, the window gets your own input (you're playing), so it can't go idle:
             # nothing is sent while you're active. Once you've paused for idle_ms, a countdown of
@@ -111,6 +121,7 @@ class Runner:
                 self.why = "done"
                 return None
         wait = pick(burst.wait, self.rnd) if burst.wait else 10
+        self.interval_ms = wait
         self.next_at = self.clock() + wait / 1000
         self.status = ""
         return wait
