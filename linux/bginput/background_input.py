@@ -130,7 +130,6 @@ def load_config() -> dict:
     for r in cfg["routines"]:
         for k, v in (("name", "Routine"), ("steps", ""), ("idleSeconds", 3)):
             r.setdefault(k, v)
-    cfg.setdefault("pauseWhenActive", True)
     return cfg
 
 
@@ -420,9 +419,6 @@ class Picker:
         row.append(Gtk.Label(label="s"))
         outer.append(row)
 
-        self.pause = Gtk.CheckButton(label="Pause while I'm in that window", active=bool(cfg.get("pauseWhenActive", True)))
-        self.pause.connect("toggled", lambda b: (cfg.__setitem__("pauseWhenActive", b.get_active()), save_config(cfg)))
-        outer.append(self.pause)
         # Auto-start: the bridge starts this routine whenever a window of this app opens (main.js
         # reports every new window; WindowOpened in dbus_bridge.py reads cfg["autoStart"]).
         self.auto = Gtk.CheckButton()
@@ -596,7 +592,7 @@ class Picker:
         self.cfg["lastRoutine"], self.cfg["lastProcess"] = r["name"], w["resourceClass"]
         save_config(self.cfg)
         self.win.close()
-        self.app.start_routine(w, dict(r), bool(self.cfg.get("pauseWhenActive", True)))
+        self.app.start_routine(w, dict(r))
 
     def _closing(self, *_):
         save_config(self.cfg)
@@ -680,8 +676,7 @@ class BackgroundInputApp(Gtk.Application):
             self.maybe_quit()
             return False
         self.report_path = args.report
-        pause = bool(self.cfg.get("pauseWhenActive", True)) if args.auto else not args.no_pause
-        self.start_routine(window, routine, pause)
+        self.start_routine(window, routine)
         return False
 
     def maybe_quit(self):
@@ -734,7 +729,7 @@ class BackgroundInputApp(Gtk.Application):
             GLib.timeout_add(600, save)
 
     # ---- running ----
-    def start_routine(self, window, routine, pause_when_active):
+    def start_routine(self, window, routine):
         if self.active_run:
             self._stop_now("replaced")
         from idle import IdleWatch
@@ -744,7 +739,7 @@ class BackgroundInputApp(Gtk.Application):
         wine = wine_app(window["pid"]) if window.get("pid") else None
         sender = WineSwitchSender(self, wine) if wine else SwitchSender(self, window["id"])
         runner = Runner(plan, sender, AppDesktop(self, window["id"], idle_watch), mode="switch",
-                        idle_ms=idle_ms, pause_when_active=pause_when_active)
+                        idle_ms=idle_ms)
         stop = threading.Event()
         self.active_run = {"runner": runner, "stop": stop, "name": routine["name"], "target": window["resourceClass"],
                     "sender": sender, "why": "stopped"}
@@ -827,11 +822,10 @@ def parse_args(argv):
     p.add_argument("--routine", help="with --target: a saved routine's name")
     p.add_argument("--steps", help="with --target: the routine's steps instead (\\n or ; between steps)")
     p.add_argument("--idle", type=int, default=3, help="switch: seconds without input from you before each burst")
-    p.add_argument("--no-pause", action="store_true", help="keep sending while the window is in front")
     p.add_argument("--report", help="write how the routine ended to this file (JSON)")
     p.add_argument("--auto", action="store_true",
                    help="started because the app opened (auto-start): leave a running routine alone, "
-                        "wait for the app's window, pause as the picker's checkbox says")
+                        "wait for the app's window")
     return p.parse_args(argv)
 
 
