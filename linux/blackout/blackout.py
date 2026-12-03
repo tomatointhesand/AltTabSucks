@@ -113,6 +113,10 @@ def main():
     gi.require_version("Gtk4LayerShell", "1.0")
     from gi.repository import Gdk, Gio, GLib, Gtk, Gtk4LayerShell as LS
 
+    MODIFIER_KEYS = {getattr(Gdk, "KEY_" + k) for k in (
+        "Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R", "Meta_L", "Meta_R",
+        "Super_L", "Super_R", "ISO_Level3_Shift", "Caps_Lock")}
+
     def layer(win, monitor, namespace, keyboard, anchors=()):
         LS.init_for_window(win)
         LS.set_layer(win, LS.Layer.OVERLAY)
@@ -253,7 +257,7 @@ def main():
             self.games = L.game_outputs(desktop)
             self.left = float(L.COUNTDOWN_SECONDS)
             self.paused = False
-            self.opened_at = time.monotonic()
+            self.pointer_at = None
             self.timer = None
             self.labels = []
             for c, m in monitors.items():
@@ -327,7 +331,7 @@ def main():
             keys.connect("key-pressed", self.on_key)
             win.add_controller(keys)
             motion = Gtk.EventControllerMotion()
-            motion.connect("motion", lambda *_: self.touch(motion=True))
+            motion.connect("motion", lambda _c, x, y: self.touch(motion=(x, y)))
             win.add_controller(motion)
             click = Gtk.GestureClick(button=0)
             click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -338,10 +342,15 @@ def main():
             self.timer = GLib.timeout_add(100, self.tick)
             win.present()
 
-        def touch(self, motion=False):
-            # The chooser can open under a resting pointer: motion only counts after a moment.
-            if motion and time.monotonic() - self.opened_at < 0.4:
-                return
+        def touch(self, motion=None):
+            # The chooser can open under a resting pointer, which still sends the odd motion event
+            # as the surface settles: only a real move counts (from where the pointer first was).
+            if motion is not None:
+                if self.pointer_at is None:
+                    self.pointer_at = motion
+                    return
+                if (motion[0] - self.pointer_at[0]) ** 2 + (motion[1] - self.pointer_at[1]) ** 2 <= 8 ** 2:
+                    return
             if not self.paused:
                 self.paused = True
                 self.tick()
@@ -351,6 +360,8 @@ def main():
                 self.close()
             elif keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
                 self.accept()
+            elif keyval in MODIFIER_KEYS:
+                return False  # the hotkey's own modifiers, still held or pressed again: not a touch
             else:
                 self.touch()
                 return False
