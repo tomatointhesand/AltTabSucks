@@ -188,6 +188,24 @@ class RunnerTestCase(unittest.TestCase):
         self.assertEqual(r.step(), 10000)
         self.assertEqual(r.sent, 2)
 
+    def test_status_between_bursts_follows_you_into_the_window(self):
+        # A burst went while you were elsewhere and idle; then you came back into the window and
+        # typed. The wait before the next burst mustn't keep showing "next in N s".
+        clock = [100.0]
+        d = FakeDesktop()
+        d.idle = 5000
+        r = Runner(L.plan(L.parse("press x; wait 10s"), "switch"), FakeSender(), d, mode="switch",
+                   idle_ms=3000, rnd=lambda lo, hi: lo, clock=lambda: clock[0])
+        self.assertEqual(r.step(), 10000)
+        self.assertTrue(r.status_line().startswith("next in 10 s"))
+        d.active, d.idle = True, 200
+        clock[0] += 2
+        self.assertTrue(r.status_line().startswith("counts down once you pause"), r.status_line())
+        d.idle = 4000  # paused in the game: the 60 s countdown, measured from your last input
+        self.assertTrue(r.status_line().startswith("idle: sends in 59 s"), r.status_line())  # 3 + 60 - 4
+        d.active = False
+        self.assertTrue(r.status_line().startswith("next in 8 s"), r.status_line())
+
     def test_switch_waits_for_idle(self):
         d = FakeDesktop()
         d.idle = 500

@@ -156,7 +156,18 @@ class Runner:
             return self.why[:1].upper() + self.why[1:]
         status = self.status
         if not status:
+            # Between bursts the runner sleeps, so this is worked out live: you may have gone into
+            # the window (or come out) since the last burst. In it, the in-game rule applies when
+            # the burst is due (step), and that's what shows.
             left = max(0.0, self.next_at - self.clock())
-            status = "next in " + format_ms(-(-left // 1) * 1000)
+            if self.mode == "switch" and self.desktop.target_active():
+                idle = self.desktop.idle_ms()
+                if idle < self.idle_ms:
+                    status = "counts down once you pause"
+                else:
+                    left = max(left, (self.idle_ms + self.MAX_IDLE_WAIT_MS - idle) / 1000)
+                    status = f"idle: sends in {int(left + 0.999)} s"
+            else:
+                status = "next in " + format_ms(-(-left // 1) * 1000)
         n = self.sent
         return f"{status} · {n} burst{'' if n == 1 else 's'} sent · {'brief switch' if self.mode == 'switch' else 'background'}"
