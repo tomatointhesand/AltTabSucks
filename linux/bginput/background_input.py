@@ -451,13 +451,28 @@ class Picker:
         outer.append(buttons)
         win.set_child(outer)
         keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", lambda _c, keyval, *_: keyval == 0xFF1B and (self.win.close() or True))
+        # Capture phase, ahead of the focused widget: Enter starts the routine (a focused dropdown
+        # or button would take it otherwise), except in the steps box, where it's a new line.
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_key)
         win.add_controller(keys)
         win.connect("close-request", self._closing)
 
         self.fill_routines(cfg.get("lastRoutine", ""))
         self.fill_windows()
         win.present()
+
+    def _on_key(self, _c, keyval, _code, _state):
+        if keyval == 0xFF1B:  # Escape
+            self.win.close()
+            return True
+        if keyval in (0xFF0D, 0xFF8D):  # Return, KP_Enter
+            focus = self.win.get_focus()
+            if focus is not None and (focus is self.steps or focus.is_ancestor(self.steps)):
+                return False
+            self.start()
+            return True
+        return False
 
     # ---- windows ----
     def fill_windows(self):

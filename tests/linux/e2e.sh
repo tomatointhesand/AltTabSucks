@@ -128,7 +128,10 @@ if [ "$PHASE" = main ]; then
     check "the starter set has the background input hotkey" vm "grep -q 'Ctrl+Alt+Shift+U.*backgroundInput();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
     "$V" key ctrl-alt-shift-u
     check "Ctrl+Alt+Shift+U opens the background input picker" wait_for 20 vm "pgrep -f '[b]ginput/background_input.py' >/dev/null"
-    vm "pkill -f '[b]ginput/background_input.py'; true"
+    sleep 2
+    "$V" key ret
+    check "  ...and Enter starts the routine" wait_for 10 vm "grep -q lastRoutine ~/.config/alttabsucks/background-input.json"
+    vm "pkill -f '[b]ginput/background_input.py'; rm -f ~/.config/alttabsucks/background-input.json; true"
     # Brief switch types through /dev/uinput, which a stock Arch session can't open: the udev rule
     # its error message gives (Steam's device rules usually include the same).
     "$V" root "echo 'KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' > /etc/udev/rules.d/60-alttabsucks-uinput.rules; modprobe uinput; udevadm control --reload; udevadm trigger --action=add /sys/class/misc/uinput; sleep 1" >/dev/null
