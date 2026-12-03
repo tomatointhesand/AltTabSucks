@@ -125,13 +125,16 @@ class FakeSender:
 
 class FakeDesktop(Desktop):
     def __init__(self):
-        self.exists, self.active = True, False
+        self.exists, self.active, self.idle = True, False, 99999
 
     def target_exists(self):
         return self.exists
 
     def target_active(self):
         return self.active
+
+    def idle_ms(self):
+        return self.idle
 
 
 def runner(text, mode="background", sender=None, desktop=None, **kw):
@@ -174,13 +177,50 @@ class RunnerTestCase(unittest.TestCase):
         d.active = True
         self.assertEqual(r2.step(), 1000)  # the option off: sends anyway
 
-    def test_sends_on_schedule_whatever_you_do(self):
-        # No waiting for you to leave the keyboard and mouse alone: that held bursts off for good
-        # while someone scrolled a page, and the game timed out.
-        r = runner("press x; wait 2s", mode="switch")
+    def test_switch_waits_for_idle(self):
+        d = FakeDesktop()
+        d.idle = 500
+        r = runner("press x; wait 2s", mode="switch", desktop=d, idle_ms=3000)
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertIn("waiting for a 3 s pause", r.status)
+        d.idle = 3500
         self.assertEqual(r.step(), 2000)
-        self.assertEqual(r.step(), 2000)
-        self.assertEqual(r.sent, 2)
+        r = runner("press x; wait 2s", mode="background", desktop=d)
+        d.idle = 0
+        self.assertEqual(r.step(), 2000)  # background mode doesn't care
+
+    def test_switch_sends_anyway_after_the_longest_wait(self):
+        # Steady typing or scrolling never gives a pause: the burst goes once the limit is up.
+        clock = [100.0]
+        d = FakeDesktop()
+        d.idle = 0
+        r = Runner(L.plan(L.parse("press x; wait 2s"), "switch"), FakeSender(), d, mode="switch",
+                   idle_ms=3000, rnd=lambda lo, hi: lo, clock=lambda: clock[0])
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertIn("sends anyway in 60 s", r.status)
+        clock[0] += 59
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertEqual(r.sent, 0)
+        clock[0] += 1.5
+        self.assertEqual(r.step(), 2000, "sent")
+        self.assertEqual(r.sent, 1)
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the next burst waits afresh")
+        self.assertIn("sends anyway in 60 s", r.status)
+
+    def test_a_pause_in_the_game_resets_the_wait(self):
+        clock = [100.0]
+        d = FakeDesktop()
+        d.idle = 0
+        r = Runner(L.plan(L.parse("press x; wait 2s"), "switch"), FakeSender(), d, mode="switch",
+                   idle_ms=3000, rnd=lambda lo, hi: lo, clock=lambda: clock[0])
+        r.step()
+        clock[0] += 50
+        d.active = True
+        r.step()  # you're in the game: paused
+        d.active = False
+        clock[0] += 20
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the wait starts over after the pause")
+        self.assertEqual(r.sent, 0)
 
     def test_retry_when_sender_cannot(self):
         r = runner("press x; wait 2s", sender=FakeSender(fail=1))

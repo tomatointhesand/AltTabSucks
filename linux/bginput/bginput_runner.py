@@ -1,6 +1,6 @@
 """
 The run of one background input routine: which burst goes next, when, and when to hold off. Senders and the questions about the desktop
-(does the window still exist, is it in front) are passed in, so this is
+(does the window still exist, is it in front, has the user been idle) are passed in, so this is
 tested without a desktop (tests/test_bginput_runner.py).
 
 The app calls step() in a worker thread and waits the milliseconds it returns before calling it
@@ -18,7 +18,7 @@ class NotNow(Exception):
 
 
 class Desktop:
-    """What the runner asks about the desktop. The app's version asks KWin."""
+    """What the runner asks about the desktop. The app's version asks KWin and the idle watch."""
 
     def target_exists(self) -> bool:
         return True
@@ -26,16 +26,22 @@ class Desktop:
     def target_active(self) -> bool:
         return False
 
+    def idle_ms(self) -> float:
+        return float("inf")
 
 
 class Runner:
     RETRY_MS = 1000
     PAUSE_POLL_MS = 500
+    IDLE_POLL_MS = 250
+    # The longest a burst waits for you to pause before it goes anyway. Without a limit, steady
+    # typing or scrolling (reading a page) held every burst off until the game timed out.
+    MAX_IDLE_WAIT_MS = 60000
 
-    def __init__(self, plan: Plan, sender, desktop: Desktop, mode="background",
+    def __init__(self, plan: Plan, sender, desktop: Desktop, mode="background", idle_ms=3000,
                  pause_when_active=True, rnd=random.randint, clock=time.monotonic):
         self.plan, self.sender, self.desktop = plan, sender, desktop
-        self.mode, self.pause_when_active = mode, pause_when_active
+        self.mode, self.idle_ms, self.pause_when_active = mode, idle_ms, pause_when_active
         self.rnd, self.clock = rnd, clock
         self.phase = "once" if plan.once else "repeat"
         self.idx = 0
@@ -46,6 +52,7 @@ class Runner:
         self.status = "starting"
         self.next_at = clock()
         self.why = ""                  # why it ended: "done", "the window closed", ...
+        self.waiting_since = None      # clock() when the due burst started waiting for you to pause
 
     @property
     def finished(self) -> bool:
@@ -60,7 +67,18 @@ class Runner:
             return None
         if self.pause_when_active and self.desktop.target_active():
             self.status = "paused while you're in it"
+            self.waiting_since = None
             return self.PAUSE_POLL_MS
+        if self.mode == "switch" and self.desktop.idle_ms() < self.idle_ms:
+            now = self.clock()
+            if self.waiting_since is None:
+                self.waiting_since = now
+            left = self.MAX_IDLE_WAIT_MS / 1000 - (now - self.waiting_since)
+            if left > 0:
+                self.status = (f"waiting for a {self.idle_ms // 1000} s pause from you "
+                               f"(sends anyway in {int(left + 0.999)} s)")
+                return self.IDLE_POLL_MS
+            # Waited long enough: send now, whatever you're doing.
         bursts = self.plan.once if self.phase == "once" else self.plan.repeat
         burst = bursts[self.idx]
         try:
@@ -68,6 +86,7 @@ class Runner:
         except NotNow as e:
             self.status = str(e)
             return self.RETRY_MS
+        self.waiting_since = None
         if texts:
             self.sent += 1
             self.last_line = time.strftime("%H:%M:%S") + "  " + " · ".join(texts)
