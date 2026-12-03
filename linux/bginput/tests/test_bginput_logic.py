@@ -170,16 +170,16 @@ class RunnerTestCase(unittest.TestCase):
         d.active, d.idle = True, 1000
         r = runner("press p; wait 10s", mode="switch", desktop=d, idle_ms=3000)
         self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
-        self.assertEqual(r.status, "you're in it: counts down once you pause")
+        self.assertEqual(r.status, "counts down once you pause")
         d.idle = 3000
         self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
-        self.assertEqual(r.status, "you're idle in it: sends in 60 s")
+        self.assertEqual(r.status, "idle: sends in 60 s")
         d.idle = 40000
         r.step()
-        self.assertEqual(r.status, "you're idle in it: sends in 23 s")
+        self.assertEqual(r.status, "idle: sends in 23 s")
         d.idle = 500  # you touched something: back to waiting for a pause
         r.step()
-        self.assertEqual(r.status, "you're in it: counts down once you pause")
+        self.assertEqual(r.status, "counts down once you pause")
         self.assertEqual(r.sent, 0)
         d.idle = 63000
         self.assertEqual(r.step(), 10000, "sent")
