@@ -728,7 +728,7 @@ function pollTabSearch(resourceClass, deadline) {
         } else if (r.kind === "open") {
             // A restored or new tab, in a running browser: raise its window once it shows up.
             var pattern = r.url.replace(/^https?:\/\//, "").replace(/^([^\/?#]*\/?[^\/?#]*).*$/, "$1");
-            waitAndActivateTab(resourceClass, r.profile, pattern, Date.now() + 3000);
+            waitAndActivateTab(resourceClass, r.profile, pattern, Date.now() + 5000);
         } else if (r.kind === "launch") {
             // That profile's browser isn't running: start it; the server queued the URL for its
             // extension to open once it's up.
@@ -738,19 +738,38 @@ function pollTabSearch(resourceClass, deadline) {
     });
 }
 
+// Waits for the tab to be reported *and* for its window's title bar to show it before raising
+// that window. A tab that was just opened is reported while it's still loading, when its title
+// (the bare address, "New Tab") isn't in any title bar yet; raising then fell back to the
+// profile's first window, which could be another one entirely (a bookmark opened in one window
+// while a different window came forward). Falls back the same way only at the deadline.
 function waitAndActivateTab(resourceClass, profileName, pattern, deadline) {
+    var retry = function () { afterDelay(200, function () { waitAndActivateTab(resourceClass, profileName, pattern, deadline); }); };
     bridgeCall("FindTab", [profileName, pattern], function (result) {
         if (result) {
             var parts = parseTabLine(result.split("\n")[0]);
             bridgeCall("GetWindowActiveTitle", [profileName, parts.windowId], function (activeTitle) {
-                activateWindowForTab(resourceClass, activeTitle, profileName);
+                var w = windowWithCaption(resourceClass, activeTitle);
+                if (w) activateWindow(w, profileName);
+                else if (Date.now() < deadline) retry();
+                else activateWindowForTab(resourceClass, activeTitle, profileName);
             });
         } else if (Date.now() < deadline) {
-            afterDelay(200, function () { waitAndActivateTab(resourceClass, profileName, pattern, deadline); });
+            retry();
         } else {
             activateAnyWindow(resourceClass, profileName);
         }
     });
+}
+
+// The browser window whose title bar shows this tab title, or null.
+function windowWithCaption(resourceClass, title) {
+    if (!title) return null;
+    var candidates = listBrowserWindows(resourceClass);
+    for (var i = 0; i < candidates.length; i++) {
+        if (candidates[i].caption.indexOf(title) !== -1) return candidates[i];
+    }
+    return null;
 }
 
 function splitFocusedTab(resourceClass, profileName) {
