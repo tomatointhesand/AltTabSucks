@@ -206,6 +206,30 @@ class RunnerTestCase(unittest.TestCase):
         d.active = False
         self.assertTrue(r.status_line().startswith("next in 8 s"), r.status_line())
 
+    def test_typing_in_the_window_restarts_the_limit_for_when_you_leave(self):
+        # Busy elsewhere for 30 s, then typing in the window, then back out still busy: the 60 s
+        # "sends anyway" count starts over from leaving the window, not from where it was.
+        clock = [100.0]
+        d = FakeDesktop()
+        d.idle = 0
+        r = Runner(L.plan(L.parse("press x; wait 10s"), "switch"), FakeSender(), d, mode="switch",
+                   idle_ms=3000, rnd=lambda lo, hi: lo, clock=lambda: clock[0])
+
+        def run(seconds):
+            for _ in range(int(seconds * 4)):
+                r.step()
+                clock[0] += 0.25
+
+        run(30)
+        self.assertIn("sends anyway in 31 s", r.status_line())
+        d.active = True
+        run(5)
+        self.assertTrue(r.status_line().startswith("counts down once you pause"))
+        d.active = False
+        run(1)
+        self.assertIn("sends anyway in 59 s", r.status_line())
+        self.assertEqual(r.sent, 0)
+
     def test_switch_waits_for_idle(self):
         d = FakeDesktop()
         d.idle = 500
