@@ -138,11 +138,15 @@ if [ "$PHASE" = main ]; then
 
     # ---- blackout (linux/blackout) ------------------------------------------------------------------
     check "the starter set has the blackout hotkey" vm "grep -q 'Ctrl+Alt+Shift+Escape.*blackout();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
+    vm 'rm -f ~/.config/alttabsucks/blackout.json'
     "$V" key ctrl-alt-shift-esc
-    check "Ctrl+Alt+Shift+Escape blacks the screen out" wait_for 15 vm "pgrep -f '[b]lackout/blackout.py' >/dev/null"
-    sleep 2
+    check "Ctrl+Alt+Shift+Escape opens the blackout chooser" wait_for 15 vm "pgrep -f '[b]lackout/blackout.py' >/dev/null"
+    sleep 1.5
+    "$V" screenshot "$SHOTS/blackout-chooser.png"
+    sleep 6  # its countdown starts it by itself
     "$V" screenshot "$SHOTS/blackout.png"
-    check "  ...all of it" python3 -c "
+    check "  ...which remembers what it started with" vm "grep -q '\"black\"' ~/.config/alttabsucks/blackout.json"
+    check "  ...and blacks the screen out, all of it" python3 -c "
 import sys, zlib, struct
 d = open(sys.argv[1], 'rb').read()
 w, h = struct.unpack('>II', d[16:24])

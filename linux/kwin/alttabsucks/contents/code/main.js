@@ -705,10 +705,25 @@ function backgroundInput() {
     bridgeCall("ToggleBackgroundInput", [], function () {});
 }
 
-// blackout bindings: a black overlay on every monitor until a key or the mouse (OLED care while
-// away), or take it away (linux/blackout/blackout.py, started by the bridge).
+// blackout bindings: the chooser (per monitor: black overlay, sleep or left on), or take the
+// blackout away (linux/blackout/blackout.py, started by the bridge). It gets told which monitors
+// a fullscreen window is on (a game there must not sleep: see blackout.py) and which one you're on.
+// "Fullscreen" includes borderless windows that exactly cover their monitor (a game's windowed
+// fullscreen).
 function blackout() {
-    bridgeCall("ToggleBlackout", [], function () {});
+    var fullscreen = [];
+    var all = workspace.windowList();
+    for (var i = 0; i < all.length; i++) {
+        var w = all[i];
+        if (!w.normalWindow || w.minimized || !w.output) continue;
+        var g = w.frameGeometry, o = w.output.geometry;
+        var covers = g.x === o.x && g.y === o.y && g.width === o.width && g.height === o.height;
+        if (w.fullScreen || covers)
+            fullscreen.push({ output: String(w.output.name), caption: String(w.caption || ""),
+                              resourceClass: String(w.resourceClass || "") });
+    }
+    var active = workspace.activeScreen ? String(workspace.activeScreen.name) : "";
+    bridgeCall("ToggleBlackout", [JSON.stringify({ fullscreen: fullscreen, activeOutput: active })], function () {});
 }
 
 function showTabSearch(resourceClass) {

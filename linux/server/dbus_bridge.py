@@ -387,11 +387,13 @@ class Bridge(dbus.service.Object):
         except OSError as e:
             print(f"AltTabSucks D-Bus bridge: ToggleBackgroundInput failed: {e}")
 
-    @dbus.service.method(INTERFACE, in_signature="", out_signature="")
-    def ToggleBlackout(self):
-        # blackout hotkeys: the black overlay on every monitor, or take it away (linux/blackout/
-        # blackout.py is single-instance: a second launch hands over to it).
-        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "blackout" / "blackout.py")]
+    @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
+    def ToggleBlackout(self, desktop_json):
+        # blackout hotkeys: its chooser, or take the blackout away (linux/blackout/blackout.py is
+        # single-instance: a second launch hands over to it). desktop_json: main.js's report of
+        # fullscreen windows and the active monitor.
+        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "blackout" / "blackout.py"),
+                "--desktop", str(desktop_json)]
         try:
             _spawn_detached(argv)
         except OSError as e:
