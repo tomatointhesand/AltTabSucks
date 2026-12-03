@@ -785,11 +785,15 @@ class BackgroundInputApp(Gtk.Application):
         try:
             runner.status = "starting"
             run["sender"].start()
+            last = None
             while not stop.is_set():
                 delay = runner.step()
+                last = self._trace(run, runner, delay, last)
                 if delay is None:
                     break
-                stop.wait(delay / 1000)
+                # Never asleep for long: between bursts the runner follows you in and out of the
+                # window (your input there moves the next burst back).
+                stop.wait(min(delay, Runner.IDLE_POLL_MS) / 1000)
         except Exception as e:  # noqa: BLE001 - shown in the overlay and logged
             log_error("routine failed: " + "".join(traceback.format_exception(e)))
             runner.why = f"couldn't run: {e}"
@@ -799,6 +803,22 @@ class BackgroundInputApp(Gtk.Application):
         except Exception:  # noqa: BLE001
             pass
         GLib.idle_add(self._finished, run)
+
+    def _trace(self, run, runner, delay, last):
+        """One log line whenever the routine's state changes (focus, idle, what it's waiting for,
+        a burst sent): enough to see afterwards why a burst went or didn't, without a line every
+        250 ms."""
+        import re
+        desk = runner.desktop
+        focused = desk.target_active()
+        idle = desk.idle_ms()
+        kind = re.sub(r"\d+", "#", runner.status)
+        sig = (focused, idle >= runner.idle_ms, kind, runner.sent)
+        if sig != last:
+            since = "-" if runner.waiting_since is None else f"{runner.clock() - runner.waiting_since:.1f}s ago"
+            log_error(f"trace {run['name']}: focused={focused} idle={'inf' if idle == float('inf') else int(idle)}ms "
+                      f"waiting_since={since} next={delay}ms sent={runner.sent} | {runner.status_line()}")
+        return sig
 
     def _refresh(self):
         run = self.active_run
