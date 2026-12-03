@@ -226,6 +226,15 @@ class BackgroundInputBindingTestCase(unittest.TestCase):
         self.assertEqual((parsed["type"], parsed["key"], parsed["title"]), ("backgroundInput", "Ctrl+Alt+Shift+U", "Background input"))
 
 
+class BlackoutBindingTestCase(unittest.TestCase):
+    def test_generates_and_parses_back(self):
+        b = {"type": "blackout", "title": "Black screens", "key": "Ctrl+Alt+Shift+Escape", "enabled": True}
+        js = generate_binding_js(b)
+        self.assertIn("blackout();", js)
+        (parsed,) = parse_hotkeys_js(js)["bindings"]
+        self.assertEqual((parsed["type"], parsed["key"], parsed["title"]), ("blackout", "Ctrl+Alt+Shift+Escape", "Black screens"))
+
+
 class TabSearchBindingTestCase(unittest.TestCase):
     def test_generates_and_parses_back(self):
         b = {"type": "tabSearch", "title": "Search tabs", "key": "Ctrl+Alt+Shift+A", "enabled": True}

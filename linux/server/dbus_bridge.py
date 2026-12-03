@@ -387,6 +387,16 @@ class Bridge(dbus.service.Object):
         except OSError as e:
             print(f"AltTabSucks D-Bus bridge: ToggleBackgroundInput failed: {e}")
 
+    @dbus.service.method(INTERFACE, in_signature="", out_signature="")
+    def ToggleBlackout(self):
+        # blackout hotkeys: the black overlay on every monitor, or take it away (linux/blackout/
+        # blackout.py is single-instance: a second launch hands over to it).
+        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "blackout" / "blackout.py")]
+        try:
+            _spawn_detached(argv)
+        except OSError as e:
+            print(f"AltTabSucks D-Bus bridge: ToggleBlackout failed: {e}")
+
     @dbus.service.method(INTERFACE, in_signature="as", out_signature="s")
     def RunCommandWithOutput(self, argv):
         # For runCommand hotkey bindings specifically — deliberately not LaunchCommand's

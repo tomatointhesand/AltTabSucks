@@ -705,6 +705,12 @@ function backgroundInput() {
     bridgeCall("ToggleBackgroundInput", [], function () {});
 }
 
+// blackout bindings: a black overlay on every monitor until a key or the mouse (OLED care while
+// away), or take it away (linux/blackout/blackout.py, started by the bridge).
+function blackout() {
+    bridgeCall("ToggleBlackout", [], function () {});
+}
+
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
     var geo = g ? { x: g.x, y: g.y, width: g.width, height: g.height } : workspace.activeScreen.geometry;

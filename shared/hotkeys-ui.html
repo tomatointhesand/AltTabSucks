@@ -263,6 +263,9 @@ const GROUPS = [
   { key: "tabSearch", title: "Search browser tabs", types: ["tabSearch"], defaultType: "tabSearch" },
   // Background input (linux/bginput): a key that opens its picker or stops the running routine.
   // Linux only for now: applyPlatform takes it out on Windows.
+  // Blackout (linux/blackout): a black overlay on every monitor until a key or the mouse. Linux
+  // only for now: applyPlatform takes it out on Windows.
+  { key: "blackout", title: "Black screens (OLED care while away)", types: ["blackout"], defaultType: "blackout" },
   { key: "backgroundInput", title: "Background input (keys to a window you're not in)", types: ["backgroundInput"], defaultType: "backgroundInput" },
   { key: "folder", title: "Open folder", types: ["folder"], defaultType: "folder" },
   { key: "runCommand", title: "Run command", types: ["runCommand"], defaultType: "runCommand" },
@@ -739,6 +742,7 @@ TYPE_COLUMNS.mergeTabs = SPLIT_MERGE_COLUMNS;
 TYPE_COLUMNS.tabSearch = SPLIT_MERGE_COLUMNS.slice(0, 2);
 // Background input: just a key.
 TYPE_COLUMNS.backgroundInput = SPLIT_MERGE_COLUMNS.slice(0, 2);
+TYPE_COLUMNS.blackout = SPLIT_MERGE_COLUMNS.slice(0, 2);
 // Switches to the file manager window/tab already showing the folder, or opens it.
 TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
   { label: "Folder", extraClass: "wide", build: (b) => textInput(b, "path", HINTS.folder) },
@@ -749,8 +753,10 @@ TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
 // themselves (no Profile column). Idempotent — load() calls this on every load.
 function applyPlatform(platform) {
   if (platform !== "windows") return;
-  const bgi = GROUPS.findIndex((g) => g.key === "backgroundInput");
-  if (bgi >= 0) { GROUPS.splice(bgi, 1); delete GROUP_BY_TYPE.backgroundInput; }
+  for (const key of ["backgroundInput", "blackout"]) {
+    const i = GROUPS.findIndex((g) => g.key === key);
+    if (i >= 0) { GROUPS.splice(i, 1); delete GROUP_BY_TYPE[key]; }
+  }
   document.getElementById("subtitle").innerHTML =
     "Shows the hotkeys in <code>lib/app-hotkeys.ahk</code>; saving rewrites just those lines (everything else in " +
     "the file is left alone, and the previous version is kept as <code>app-hotkeys.ahk.bak</code>). " +

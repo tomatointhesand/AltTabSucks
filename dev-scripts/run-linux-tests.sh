@@ -40,6 +40,7 @@ run "Server unit tests" unit server
 run "Toast unit tests" unit toast
 run "Startup manager unit tests" unit startup
 run "Background input unit tests" unit bginput
+run "Blackout unit tests" unit blackout
 if [ "$reset" = 1 ]; then
     run "End-to-end (tests/linux/e2e.sh)" bash "$HERE/../tests/linux/e2e.sh" main
     "$VM" reboot || overall=1
