@@ -103,6 +103,15 @@ class PlanTestCase(unittest.TestCase):
         self.assertEqual(L.format_ms(10400), "10 s")
 
 
+class OverlayPlacementTestCase(unittest.TestCase):
+    def test_clamp_margins(self):
+        # The saved position that hid the overlay: 2350 px up on a 1440 px tall monitor.
+        self.assertEqual(L.clamp_margins(1163, 2350, 3440, 1440, 400, 90), (1163, 1350))
+        self.assertEqual(L.clamp_margins(16, 16, 1920, 1080, 400, 90), (16, 16), "in range: unchanged")
+        self.assertEqual(L.clamp_margins(-50, 5000, 1920, 1080, 400, 90), (0, 990))
+        self.assertEqual(L.clamp_margins(9000, 0, 1920, 1080, 400, 90), (1520, 0))
+
+
 class FakeSender:
     def __init__(self, fail=0):
         self.sent, self.fail = [], fail
