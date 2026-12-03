@@ -222,6 +222,13 @@ def _signed(n: int) -> str:
     return f"+{n}" if n > 0 else str(n)
 
 
+def clamp_margins(right: int, bottom: int, mon_w: int, mon_h: int, w: int, h: int):
+    """The overlay's bottom-right margins kept inside its monitor (mon_w x mon_h) for a w x h
+    overlay. A saved position can be out of range (an earlier drag ran past the monitor, or it was
+    saved on a bigger monitor), and a layer surface placed there is off-screen."""
+    return (max(0, min(int(right), mon_w - w)), max(0, min(int(bottom), mon_h - h)))
+
+
 def format_ms(ms: float) -> str:
     """ms -> "10 s", "1.5 s", "850 ms" """
     if ms < 1000:
