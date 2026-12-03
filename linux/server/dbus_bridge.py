@@ -82,6 +82,25 @@ def url_matches_pattern(url, pattern):
     return len(u) == len(p) or u[len(p)] in "/:?#"
 
 
+def bginput_config_path() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "alttabsucks" / "background-input.json"
+
+
+def background_input_autostart(config_path: Path, resource_class: str) -> str:
+    """The background input routine set to start by itself when a window of resource_class opens
+    ({"autoStart": {class: routine name}} in its settings, classes lowercase), or "". Read on
+    every new window; cheap, and nothing to keep in sync."""
+    if not resource_class:
+        return ""
+    try:
+        cfg = json.loads(config_path.read_text(encoding="utf-8"))
+        name = cfg.get("autoStart", {}).get(resource_class.lower(), "")
+        known = {r.get("name") for r in cfg.get("routines", []) if isinstance(r, dict)}
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name if isinstance(name, str) and name in known else ""
+
+
 def normalize_resource_classes(resource_classes):
     """Dedupe + sort + drop empties — pulled out as a pure function (mirrors url_matches_pattern
     above) purely so it's unit-testable without a live session bus, same reasoning as that one."""
@@ -380,6 +399,21 @@ class Bridge(dbus.service.Object):
             _spawn_detached([str(a) for a in argv])
         except OSError as e:
             print(f"AltTabSucks D-Bus bridge: LaunchCommand{list(argv)} failed: {e}")
+
+    @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
+    def WindowOpened(self, resource_class):
+        # main.js reports every new window. If background input's settings say a routine starts
+        # by itself for this app (the picker's "Start this routine by itself..." checkbox), start
+        # it against that window; the app ignores this while a routine already runs.
+        routine = background_input_autostart(bginput_config_path(), str(resource_class))
+        if not routine:
+            return
+        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "bginput" / "background_input.py"),
+                "--target", str(resource_class), "--routine", routine, "--auto"]
+        try:
+            _spawn_detached(argv)
+        except OSError as e:
+            print(f"AltTabSucks D-Bus bridge: background input auto-start failed: {e}")
 
     @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
     def ToggleBlackout(self, desktop_json):

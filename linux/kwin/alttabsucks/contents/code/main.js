@@ -690,6 +690,19 @@ function waitForTabOrOpen(resourceClass, profileName, cleanPatterns, openUrl, de
 var TAB_SEARCH_POLL_MS = 50;
 var TAB_SEARCH_MAX_OPEN_MS = 10 * 60 * 1000;  // stop polling if a popup is somehow left open
 
+// Every new window goes to the bridge, which starts a background input routine set to start by
+// itself for that app (WindowOpened in dbus_bridge.py; e.g. idle prevention when a game launches).
+workspace.windowAdded.connect(function (w) {
+    if (w && w.normalWindow && w.resourceClass)
+        bridgeCall("WindowOpened", [String(w.resourceClass)], function () {});
+});
+
+// backgroundInput bindings: background input's picker, or stop its running routine
+// (linux/bginput/background_input.py, started by the bridge).
+function backgroundInput() {
+    bridgeCall("ToggleBackgroundInput", [], function () {});
+}
+
 // blackout bindings: every monitor off now, the idle screen-off on command; the next key press or
 // mouse move wakes them (linux/blackout/blackout.py, started by the bridge, which still takes a
 // JSON argument from when it opened a chooser).
@@ -702,12 +715,6 @@ function blackout() {
 function adminMenu() {
     var active = workspace.activeScreen ? String(workspace.activeScreen.name) : "";
     bridgeCall("ToggleAdminMenu", [JSON.stringify({ activeOutput: active })], function () {});
-}
-
-// backgroundInput bindings: background input's picker, or stop its running routine
-// (linux/bginput/background_input.py, started by the bridge).
-function backgroundInput() {
-    bridgeCall("ToggleBackgroundInput", [], function () {});
 }
 
 function showTabSearch(resourceClass) {

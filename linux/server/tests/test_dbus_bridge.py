@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from dbus_bridge import (  # noqa: E402
     dolphin_window_paths, folder_action, merge_resource_class_names, normalize_resource_classes, resolve_folder,
-    scoped_argv, url_matches_pattern,
+    scoped_argv, url_matches_pattern, background_input_autostart,
 )
 
 
@@ -56,6 +56,21 @@ class TestUrlMatchesPattern(unittest.TestCase):
 
     def test_subdomain_pattern_matches_its_own_subdomain(self):
         self.assertTrue(url_matches_pattern("https://music.youtube.com/watch", "music.youtube.com"))
+
+    def test_background_input_autostart(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "background-input.json"
+            self.assertEqual(background_input_autostart(p, "starcitizen.exe"), "", "no settings yet")
+            p.write_text(json.dumps({"routines": [{"name": "Look around"}], "autoStart": {"starcitizen.exe": "Look around",
+                                                                                          "kate": "Deleted routine"}}))
+            self.assertEqual(background_input_autostart(p, "StarCitizen.exe"), "Look around", "any case")
+            self.assertEqual(background_input_autostart(p, "org.kde.konsole"), "")
+            self.assertEqual(background_input_autostart(p, "kate"), "", "a routine that's gone")
+            self.assertEqual(background_input_autostart(p, ""), "")
+            p.write_text("not json")
+            self.assertEqual(background_input_autostart(p, "starcitizen.exe"), "")
 
     def test_trailing_slash_on_the_pattern(self):
         # The extension reports a site's root page with no trailing slash.
