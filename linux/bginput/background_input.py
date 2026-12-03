@@ -85,6 +85,9 @@ HELP = ("press KEY [ms] · down KEY · up KEY · move DX DY · click [left|right
 CSS = b"""
 .bgi-overlay { background: rgba(30,30,30,0.92); color: #efefef; border: 1px solid #555; border-radius: 6px; padding: 8px 10px; }
 .bgi-head { font-weight: bold; }
+.bgi-focus { font-size: smaller; font-weight: bold; border-radius: 4px; padding: 1px 6px; }
+.bgi-focus.on { background: #2f6fbf; color: #ffffff; }
+.bgi-focus.off { background: #4a4a4a; color: #d0d0d0; }
 .bgi-line { font-family: monospace; color: #7fd48a; }
 .bgi-line.flash { font-weight: bold; }
 .bgi-status { color: #a0a0a0; font-size: smaller; }
@@ -292,6 +295,11 @@ class Overlay:
         self.stop_btn = Gtk.Button(label="Stop")
         self.stop_btn.connect("clicked", lambda *_: app.stop_routine("stopped"))
         top.append(self.head)
+        # Whether the target window is in front right now, from KWin on every refresh (the
+        # status line only changes when the routine checks for a due burst, so it can lag).
+        self.focus = Gtk.Label()
+        self.focus.add_css_class("bgi-focus")
+        top.append(self.focus)
         top.append(self.stop_btn)
         self.line = Gtk.Label(xalign=0, label="nothing sent yet", width_chars=44)
         self.line.add_css_class("bgi-line")
@@ -350,9 +358,13 @@ class Overlay:
             self.cfg["overlayMonitor"] = self.monitor.get_connector()
         save_config(self.cfg)
 
-    def update(self, name, target, runner):
+    def update(self, name, target, runner, focused):
         final = runner.finished
         self.head.set_label(("■ " if final else "● ") + f"{name} → {target}")
+        self.focus.set_visible(not final)
+        self.focus.set_label("FOCUSED" if focused else "NOT FOCUSED")
+        self.focus.add_css_class("on" if focused else "off")
+        self.focus.remove_css_class("off" if focused else "on")
         self.line.set_label(runner.last_line or "nothing sent yet")
         flash = runner.last_sent_at is not None and time.monotonic() - runner.last_sent_at < 0.6
         (self.line.add_css_class if flash else self.line.remove_css_class)("flash")
@@ -742,6 +754,7 @@ class BackgroundInputApp(Gtk.Application):
                         idle_ms=idle_ms)
         stop = threading.Event()
         self.active_run = {"runner": runner, "stop": stop, "name": routine["name"], "target": window["resourceClass"],
+                           "target_id": window["id"],
                     "sender": sender, "why": "stopped"}
         if self.overlay:
             self.overlay.close()
@@ -776,7 +789,7 @@ class BackgroundInputApp(Gtk.Application):
         run = self.active_run
         if not run or not self.overlay:
             return False
-        self.overlay.update(run["name"], run["target"], run["runner"])
+        self.overlay.update(run["name"], run["target"], run["runner"], self.active_id == run["target_id"])
         return True
 
     def stop_routine(self, why):
@@ -801,7 +814,7 @@ class BackgroundInputApp(Gtk.Application):
                 "why": runner.why, "sent": runner.sent, "lastLine": runner.last_line, "activeAfter": active}), encoding="utf-8")
             self.report_path = None
         if self.overlay:
-            self.overlay.update(run["name"], run["target"], run["runner"])
+            self.overlay.update(run["name"], run["target"], run["runner"], self.active_id == run["target_id"])
         self.active_run = None
 
         def close():
