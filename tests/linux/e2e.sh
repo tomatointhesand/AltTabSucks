@@ -144,7 +144,7 @@ if [ "$PHASE" = main ]; then
     check "  ...and the window you were in is back in front" wait_for 10 vm "grep -q '\"activeAfter\": \"org.kde.kate\"' /tmp/bgi-report.json"
     vm "pkill -x kate; pkill -x konsole; true"
     # Auto-start: a routine marked to start by itself for an app runs as soon as its window opens.
-    vm "pkill -f '[b]ginput/background_input.py'; rm -f /tmp/bgi-auto.txt; mkdir -p ~/.config/alttabsucks; printf '%s' '{\"routines\": [{\"name\": \"E2E type\", \"steps\": \"press h; press i; press Enter; loop\", \"idleSeconds\": 1}], \"autoStart\": {\"org.kde.konsole\": \"E2E type\"}, \"pauseWhenActive\": false}' > ~/.config/alttabsucks/background-input.json"
+    vm "pkill -f '[b]ginput/background_input.py'; rm -f /tmp/bgi-auto.txt; mkdir -p ~/.config/alttabsucks; printf '%s' '{\"routines\": [{\"name\": \"E2E type\", \"steps\": \"press h; press i; press Enter; loop\", \"idleSeconds\": 1}], \"autoStart\": {\"org.kde.konsole\": \"E2E type\"}}' > ~/.config/alttabsucks/background-input.json"
     desk '(konsole -e bash -c "cat > /tmp/bgi-auto.txt" >/dev/null 2>&1 &)'
     check "a routine set to start by itself does when its app opens" wait_for 30 vm "grep -qx hi /tmp/bgi-auto.txt"
     vm "pkill -x konsole; rm -f ~/.config/alttabsucks/background-input.json; true"

@@ -32,16 +32,15 @@ class Desktop:
 
 class Runner:
     RETRY_MS = 1000
-    PAUSE_POLL_MS = 500
     IDLE_POLL_MS = 250
     # The longest a burst waits for you to pause before it goes anyway. Without a limit, steady
     # typing or scrolling (reading a page) held every burst off until the game timed out.
     MAX_IDLE_WAIT_MS = 60000
 
     def __init__(self, plan: Plan, sender, desktop: Desktop, mode="background", idle_ms=3000,
-                 pause_when_active=True, rnd=random.randint, clock=time.monotonic):
+                 rnd=random.randint, clock=time.monotonic):
         self.plan, self.sender, self.desktop = plan, sender, desktop
-        self.mode, self.idle_ms, self.pause_when_active = mode, idle_ms, pause_when_active
+        self.mode, self.idle_ms = mode, idle_ms
         self.rnd, self.clock = rnd, clock
         self.phase = "once" if plan.once else "repeat"
         self.idx = 0
@@ -65,14 +64,18 @@ class Runner:
         if not self.desktop.target_exists():
             self.why = "the window closed"
             return None
-        if self.pause_when_active and self.desktop.target_active():
-            self.status = "paused while you're in it"
-            self.waiting_since = None
-            return self.PAUSE_POLL_MS
         if self.mode == "switch" and self.desktop.idle_ms() < self.idle_ms:
             now = self.clock()
+            if self.desktop.target_active():
+                # In front, the window gets your own input (you're playing): it can't go idle, so
+                # nothing is forced and the limit starts over. Once you've paused (walked away
+                # with it in front), bursts go as usual.
+                self.waiting_since = now
+                self.status = "you're in it: sends once you pause"
+                return self.IDLE_POLL_MS
             if self.waiting_since is None:
                 self.waiting_since = now
+            # Elsewhere the limit doesn't move, or steady input there would starve every burst.
             left = self.MAX_IDLE_WAIT_MS / 1000 - (now - self.waiting_since)
             if left > 0:
                 self.status = (f"waiting for a {self.idle_ms // 1000} s pause from you "
