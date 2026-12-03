@@ -329,6 +329,8 @@ def main():
             win.set_child(panel)
 
             keys = Gtk.EventControllerKey()
+            # Capture phase: ahead of the focused button, which would take Enter to toggle itself.
+            keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             keys.connect("key-pressed", self.on_key)
             win.add_controller(keys)
             motion = Gtk.EventControllerMotion()

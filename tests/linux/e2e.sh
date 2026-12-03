@@ -163,6 +163,20 @@ assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
 " "$SHOTS/blackout.png"
     "$V" key a
     check "  ...and a key press takes it away" wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\""
+    "$V" key ctrl-alt-shift-esc
+    sleep 1.5
+    "$V" key ret
+    sleep 1.5
+    "$V" screenshot "$SHOTS/blackout-enter.png"
+    check "  ...Enter starts it without waiting for the countdown" python3 -c "
+import sys, zlib, struct
+d = open(sys.argv[1], 'rb').read()
+raw = b''.join(d[i + 8:i + 8 + struct.unpack('>I', d[i:i + 4])[0]] for i in range(8, len(d)) if d[i + 4:i + 8] == b'IDAT')
+px = zlib.decompress(raw)
+assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
+" "$SHOTS/blackout-enter.png"
+    "$V" key a
+    wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\"" || true
 
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"
