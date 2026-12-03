@@ -163,14 +163,30 @@ class RunnerTestCase(unittest.TestCase):
         self.assertEqual(r.why, "done")
         self.assertEqual([a[0] for a in r.sender.sent[0]], ["down", "wait", "up", "down", "wait", "up"])
 
-    def test_in_front_it_sends_once_you_pause(self):
-        # The window in front while you're away from the keyboard (walked off with the game up):
-        # bursts go as usual. In front while you're busy: they wait (see the next tests).
+    def test_in_front_it_counts_down_once_you_pause(self):
+        # The window in front: nothing while you're active; after a 3 s pause a 60 s countdown,
+        # reset by any input; at zero the burst goes.
         d = FakeDesktop()
-        d.active = True
-        r = runner("press p; wait 1s", mode="switch", desktop=d, idle_ms=3000)
-        self.assertEqual(r.step(), 1000)
-        self.assertEqual(len(r.sender.sent), 1)
+        d.active, d.idle = True, 1000
+        r = runner("press p; wait 10s", mode="switch", desktop=d, idle_ms=3000)
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertEqual(r.status, "you're in it: counts down once you pause")
+        d.idle = 3000
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertEqual(r.status, "you're idle in it: sends in 60 s")
+        d.idle = 40000
+        r.step()
+        self.assertEqual(r.status, "you're idle in it: sends in 23 s")
+        d.idle = 500  # you touched something: back to waiting for a pause
+        r.step()
+        self.assertEqual(r.status, "you're in it: counts down once you pause")
+        self.assertEqual(r.sent, 0)
+        d.idle = 63000
+        self.assertEqual(r.step(), 10000, "sent")
+        self.assertEqual(r.sent, 1)
+        d.idle = 73000  # still away 10 s later: the next one goes on its normal rhythm
+        self.assertEqual(r.step(), 10000)
+        self.assertEqual(r.sent, 2)
 
     def test_switch_waits_for_idle(self):
         d = FakeDesktop()
@@ -212,7 +228,7 @@ class RunnerTestCase(unittest.TestCase):
         for _ in range(5):
             clock[0] += 30
             self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
-        self.assertIn("sends once you pause", r.status)
+        self.assertIn("counts down once you pause", r.status)
         self.assertEqual(r.sent, 0, "150 s of play, nothing forced")
         d.active = False  # you switch away, still busy elsewhere: the 60 s count starts now
         clock[0] += 59
