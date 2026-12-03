@@ -278,6 +278,10 @@ class Overlay:
             Gtk4LayerShell.set_namespace(win, "alttabsucks-background-input")
             Gtk4LayerShell.set_anchor(win, Gtk4LayerShell.Edge.BOTTOM, True)
             Gtk4LayerShell.set_anchor(win, Gtk4LayerShell.Edge.RIGHT, True)
+            # On the monitor it was last dragged on; else the compositor picks (the active one).
+            self.monitor = self._monitor_named(cfg.get("overlayMonitor", ""))
+            if self.monitor is not None:
+                Gtk4LayerShell.set_monitor(win, self.monitor)
             self.right = int(cfg.get("overlayRight", 16))
             self.bottom = int(cfg.get("overlayBottom", 16))
             self._place()
@@ -304,18 +308,47 @@ class Overlay:
             box.add_controller(drag)
         win.present()
 
+    @staticmethod
+    def _monitor_named(connector):
+        from gi.repository import Gdk
+        mons = Gdk.Display.get_default().get_monitors()
+        items = [mons.get_item(i) for i in range(mons.get_n_items())]
+        return next((m for m in items if connector and m.get_connector() == connector), None)
+
+    def _bounds(self):
+        """The monitor the overlay is on (or, when the compositor picks it, the smallest one, which
+        fits anywhere) and the overlay's size (an estimate until it's drawn)."""
+        from gi.repository import Gdk
+        if self.monitor is not None:
+            g = self.monitor.get_geometry()
+            mw, mh = g.width, g.height
+        else:
+            mons = Gdk.Display.get_default().get_monitors()
+            geos = [mons.get_item(i).get_geometry() for i in range(mons.get_n_items())] or [None]
+            mw = min((g.width for g in geos if g), default=1920)
+            mh = min((g.height for g in geos if g), default=1080)
+        return mw, mh, self.win.get_width() or 400, self.win.get_height() or 90
+
     def _place(self):
-        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.RIGHT, max(0, self.right))
-        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.BOTTOM, max(0, self.bottom))
+        self.right, self.bottom = L.clamp_margins(self.right, self.bottom, *self._bounds())
+        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.RIGHT, self.right)
+        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.BOTTOM, self.bottom)
 
     def _drag_update(self, _g, dx, dy):
         # The surface follows the pointer, so each offset is the movement since the last update.
-        self.right = max(0, self.right - int(dx))
-        self.bottom = max(0, self.bottom - int(dy))
+        # It can overshoot when the surface lags behind: _place keeps it on its monitor.
+        self.right -= int(dx)
+        self.bottom -= int(dy)
         self._place()
 
     def _drag_end(self, *_):
         self.cfg["overlayRight"], self.cfg["overlayBottom"] = self.right, self.bottom
+        if self.monitor is None:
+            m = Gtk4LayerShell.get_monitor(self.win)
+            if m is not None:
+                self.monitor = m
+        if self.monitor is not None and self.monitor.get_connector():
+            self.cfg["overlayMonitor"] = self.monitor.get_connector()
         save_config(self.cfg)
 
     def update(self, name, target, runner):
