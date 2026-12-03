@@ -64,15 +64,22 @@ class Runner:
         if not self.desktop.target_exists():
             self.why = "the window closed"
             return None
-        if self.mode == "switch" and self.desktop.idle_ms() < self.idle_ms:
-            now = self.clock()
-            if self.desktop.target_active():
-                # In front, the window gets your own input (you're playing): it can't go idle, so
-                # nothing is forced and the limit starts over. Once you've paused (walked away
-                # with it in front), bursts go as usual.
-                self.waiting_since = now
-                self.status = "you're in it: sends once you pause"
+        if self.mode == "switch" and self.desktop.target_active():
+            # In front, the window gets your own input (you're playing), so it can't go idle:
+            # nothing is sent while you're active. Once you've paused for idle_ms, a countdown of
+            # MAX_IDLE_WAIT_MS starts, which any input of yours resets; at zero the burst goes.
+            # Measured from your last input, so after a long time away bursts keep their rhythm.
+            idle = self.desktop.idle_ms()
+            self.waiting_since = self.clock()  # elsewhere, the 60 s limit counts from leaving it
+            if idle < self.idle_ms:
+                self.status = "you're in it: counts down once you pause"
                 return self.IDLE_POLL_MS
+            left = (self.idle_ms + self.MAX_IDLE_WAIT_MS - idle) / 1000
+            if left > 0:
+                self.status = f"you're idle in it: sends in {int(left + 0.999)} s"
+                return self.IDLE_POLL_MS
+        elif self.mode == "switch" and self.desktop.idle_ms() < self.idle_ms:
+            now = self.clock()
             if self.waiting_since is None:
                 self.waiting_since = now
             # Elsewhere the limit doesn't move, or steady input there would starve every burst.
