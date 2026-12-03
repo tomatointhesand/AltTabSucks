@@ -9,8 +9,10 @@ routines' step language.
 One instance (GtkApplication org.alttabsucks.BackgroundInput): a second launch hands its command
 line to the first. It quits once no routine runs and its windows are closed.
 
-Delivery is a brief switch: once you've left the keyboard and mouse alone for a few seconds
-(idle.py), the window comes forward, gets the burst, and KWin (kwin-bginput.js) puts your window back.
+Delivery is a brief switch, on schedule whatever you're doing (an earlier version waited for you to
+leave the keyboard and mouse alone first, and reading a page with a mouse wheel could hold it off
+until the game timed out): the window comes forward, gets the burst, and KWin (kwin-bginput.js)
+puts your window back. Input of yours in that moment can land in the window instead.
   Wine/Proton apps   wine-helper.ahk (wine_target.py) activates the app inside Wine and sends with
                      Wine's SendInput: keys and mouse look reach the game, your pointer stays put.
   other apps         KWin brings the window forward and a virtual input device (uinput.py) types.
@@ -109,7 +111,7 @@ def log_error(msg: str):
 
 def default_routines():
     def r(name, steps):
-        return {"name": name, "steps": steps, "idleSeconds": 3}
+        return {"name": name, "steps": steps}
     return [
         r("Nudge the mouse", "# a small random mouse move every 8 to 12 seconds\nmove -50..50 -50..50\nwait 8s..12s"),
         r("Tap a key", "# a Space press about once a minute\npress Space\nwait 50s..70s"),
@@ -128,7 +130,7 @@ def load_config() -> dict:
     if not isinstance(cfg.get("routines"), list) or not cfg["routines"]:
         cfg["routines"] = default_routines()
     for r in cfg["routines"]:
-        for k, v in (("name", "Routine"), ("steps", ""), ("idleSeconds", 3)):
+        for k, v in (("name", "Routine"), ("steps", "")):
             r.setdefault(k, v)
     cfg.setdefault("pauseWhenActive", True)
     return cfg
@@ -252,8 +254,8 @@ class WineSwitchSender:
 
 
 class AppDesktop(Desktop):
-    def __init__(self, app, target_id, idle_watch):
-        self.app, self.target_id, self.idle_watch = app, target_id, idle_watch
+    def __init__(self, app, target_id):
+        self.app, self.target_id = app, target_id
 
     def target_exists(self):
         return not self.app.windows_known or any(w["id"] == self.target_id for w in self.app.windows)
@@ -261,8 +263,6 @@ class AppDesktop(Desktop):
     def target_active(self):
         return self.app.active_id == self.target_id
 
-    def idle_ms(self):
-        return self.idle_watch.idle_ms() if self.idle_watch else float("inf")
 
 
 class Overlay:
@@ -348,7 +348,7 @@ class Picker:
         sw = Gtk.ScrolledWindow(min_content_height=190, vexpand=True)
         sw.set_child(self.listbox)
         outer.append(sw)
-        hint = Gtk.Label(xalign=0, wrap=True, label="Once you've been idle for a moment, the window comes forward for a fraction of a second, gets the input, and you're put back.")
+        hint = Gtk.Label(xalign=0, wrap=True, label="On each send the window comes forward for a fraction of a second, gets the input, and you're put back, whatever you're doing at the time.")
         hint.add_css_class("bgi-dim")
         outer.append(hint)
 
@@ -378,14 +378,6 @@ class Picker:
         help_label = Gtk.Label(label=HELP, xalign=0, wrap=True)
         help_label.add_css_class("bgi-dim")
         outer.append(help_label)
-
-        row = Gtk.Box(spacing=6)
-        row.append(Gtk.Label(label="Send once I've left the keyboard and mouse alone for"))
-        self.idle = Gtk.SpinButton.new_with_range(1, 60, 1)
-        self.idle.connect("value-changed", lambda *_: self.edited())
-        row.append(self.idle)
-        row.append(Gtk.Label(label="s"))
-        outer.append(row)
 
         self.pause = Gtk.CheckButton(label="Pause while I'm in that window", active=bool(cfg.get("pauseWhenActive", True)))
         self.pause.connect("toggled", lambda b: (cfg.__setitem__("pauseWhenActive", b.get_active()), save_config(cfg)))
@@ -464,7 +456,6 @@ class Picker:
         self.loading = True
         self.name.set_text(r["name"])
         self.steps.get_buffer().set_text(r["steps"])
-        self.idle.set_value(int(r.get("idleSeconds", 3)))
         self.loading = False
         self.validate()
 
@@ -475,7 +466,6 @@ class Picker:
         name = self.name.get_text().strip()
         buf = self.steps.get_buffer()
         r["steps"] = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
-        r["idleSeconds"] = int(self.idle.get_value())
         if name and name != r["name"]:
             r["name"] = name
             self.loading = True
@@ -486,8 +476,7 @@ class Picker:
         self.app.save_soon()
 
     def new_routine(self):
-        self.cfg["routines"].append({"name": f"New routine {len(self.cfg['routines']) + 1}", "steps": "press Space\nwait 60s",
-                                     "idleSeconds": 3})
+        self.cfg["routines"].append({"name": f"New routine {len(self.cfg['routines']) + 1}", "steps": "press Space\nwait 60s"})
         self.fill_routines(self.cfg["routines"][-1]["name"])
         save_config(self.cfg)
 
@@ -591,8 +580,7 @@ class BackgroundInputApp(Gtk.Application):
         window = next((w for w in self.windows if w["resourceClass"].lower() == args.target.lower()), None)
         routine = next((dict(r) for r in self.cfg["routines"] if r["name"] == args.routine), None) if args.routine else None
         if args.steps is not None:
-            routine = {"name": args.routine or "Routine", "steps": args.steps.replace("\\n", "\n"),
-                       "idleSeconds": args.idle}
+            routine = {"name": args.routine or "Routine", "steps": args.steps.replace("\\n", "\n")}
         problem = ("no window of " + args.target) if window is None else ("no routine " + str(args.routine)) if routine is None else ""
         if not problem:
             errs = L.plan(L.parse(routine["steps"]), "switch").errors
@@ -660,14 +648,11 @@ class BackgroundInputApp(Gtk.Application):
     def start_routine(self, window, routine, pause_when_active):
         if self.active_run:
             self._stop_now("replaced")
-        from idle import IdleWatch
-        idle_ms = max(1, int(routine.get("idleSeconds", 3))) * 1000
         plan = L.plan(L.parse(routine["steps"]), "switch")
-        idle_watch = IdleWatch(idle_ms)
         wine = wine_app(window["pid"]) if window.get("pid") else None
         sender = WineSwitchSender(self, wine) if wine else SwitchSender(self, window["id"])
-        runner = Runner(plan, sender, AppDesktop(self, window["id"], idle_watch), mode="switch",
-                        idle_ms=idle_ms, pause_when_active=pause_when_active)
+        runner = Runner(plan, sender, AppDesktop(self, window["id"]), mode="switch",
+                        pause_when_active=pause_when_active)
         stop = threading.Event()
         self.active_run = {"runner": runner, "stop": stop, "name": routine["name"], "target": window["resourceClass"],
                     "sender": sender, "why": "stopped"}
@@ -749,7 +734,6 @@ def parse_args(argv):
     p.add_argument("--target", help="start without the picker: the first window of this app (KWin resource class)")
     p.add_argument("--routine", help="with --target: a saved routine's name")
     p.add_argument("--steps", help="with --target: the routine's steps instead (\\n or ; between steps)")
-    p.add_argument("--idle", type=int, default=3, help="switch: seconds without input from you before each burst")
     p.add_argument("--no-pause", action="store_true", help="keep sending while the window is in front")
     p.add_argument("--report", help="write how the routine ended to this file (JSON)")
     return p.parse_args(argv)
