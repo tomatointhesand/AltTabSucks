@@ -163,19 +163,14 @@ class RunnerTestCase(unittest.TestCase):
         self.assertEqual(r.why, "done")
         self.assertEqual([a[0] for a in r.sender.sent[0]], ["down", "wait", "up", "down", "wait", "up"])
 
-    def test_pauses_while_target_is_in_front(self):
+    def test_in_front_it_sends_once_you_pause(self):
+        # The window in front while you're away from the keyboard (walked off with the game up):
+        # bursts go as usual. In front while you're busy: they wait (see the next tests).
         d = FakeDesktop()
         d.active = True
-        r = runner("press p; wait 1s", desktop=d)
-        self.assertEqual(r.step(), Runner.PAUSE_POLL_MS)
-        self.assertEqual(r.sender.sent, [])
-        self.assertEqual(r.status, "paused while you're in it")
-        d.active = False
+        r = runner("press p; wait 1s", mode="switch", desktop=d, idle_ms=3000)
         self.assertEqual(r.step(), 1000)
         self.assertEqual(len(r.sender.sent), 1)
-        r2 = runner("press p; wait 1s", desktop=d, pause_when_active=False)
-        d.active = True
-        self.assertEqual(r2.step(), 1000)  # the option off: sends anyway
 
     def test_switch_waits_for_idle(self):
         d = FakeDesktop()
@@ -207,7 +202,26 @@ class RunnerTestCase(unittest.TestCase):
         self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the next burst waits afresh")
         self.assertIn("sends anyway in 60 s", r.status)
 
-    def test_a_pause_in_the_game_resets_the_wait(self):
+    def test_never_forced_while_you_play_in_it(self):
+        # In the game and active: a burst never goes by force (you're playing).
+        clock = [100.0]
+        d = FakeDesktop()
+        d.idle, d.active = 0, True
+        r = Runner(L.plan(L.parse("press x; wait 2s"), "switch"), FakeSender(), d, mode="switch",
+                   idle_ms=3000, rnd=lambda lo, hi: lo, clock=lambda: clock[0])
+        for _ in range(5):
+            clock[0] += 30
+            self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        self.assertIn("sends once you pause", r.status)
+        self.assertEqual(r.sent, 0, "150 s of play, nothing forced")
+        d.active = False  # you switch away, still busy elsewhere: the 60 s count starts now
+        clock[0] += 59
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS)
+        clock[0] += 2
+        self.assertEqual(r.step(), 2000)
+        self.assertEqual(r.sent, 1)
+
+    def test_time_in_the_game_resets_the_wait(self):
         clock = [100.0]
         d = FakeDesktop()
         d.idle = 0
@@ -216,10 +230,10 @@ class RunnerTestCase(unittest.TestCase):
         r.step()
         clock[0] += 50
         d.active = True
-        r.step()  # you're in the game: paused
+        r.step()  # you're in the game, busy
         d.active = False
         clock[0] += 20
-        self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the wait starts over after the pause")
+        self.assertEqual(r.step(), Runner.IDLE_POLL_MS, "the 60 s count starts over from leaving the game")
         self.assertEqual(r.sent, 0)
 
     def test_retry_when_sender_cannot(self):
