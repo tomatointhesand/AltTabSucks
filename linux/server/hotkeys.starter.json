@@ -15,6 +15,8 @@
     { "id": "splitTab", "upgrade": true, "type": "splitTab", "title": "Split browser tab", "key": "Alt+X", "profileName": "__PROFILE__" },
     { "id": "mergeTabs", "upgrade": true, "type": "mergeTabs", "title": "Merge browser tab", "key": "Alt+Z", "profileName": "__PROFILE__" },
 
+    { "id": "blackout", "upgrade": true, "type": "blackout", "title": "Black screens (until a key or the mouse)", "key": "Ctrl+Alt+Shift+Escape" },
+
     { "id": "downloads", "type": "folder", "title": "Downloads folder", "key": "Ctrl+Alt+Shift+Down", "path": "__DOWNLOADS__" },
     { "id": "restart", "type": "runCommand", "title": "Restart AltTabSucks", "key": "Ctrl+Alt+\"", "argv": ["__REPO_ROOT__/installer.sh", "restart"] }
   ]

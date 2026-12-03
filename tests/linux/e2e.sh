@@ -116,6 +116,27 @@ if [ "$PHASE" = main ]; then
     "$V" screenshot "$SHOTS/hotkeys.png"
     vm 'pkill -x kate; pkill -x dolphin; true'
 
+    # ---- blackout (linux/blackout) ------------------------------------------------------------------
+    check "the starter set has the blackout hotkey" vm "grep -q 'Ctrl+Alt+Shift+Escape.*blackout();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
+    vm 'rm -f ~/.config/alttabsucks/blackout.json'
+    "$V" key ctrl-alt-shift-esc
+    check "Ctrl+Alt+Shift+Escape opens the blackout chooser" wait_for 15 vm "pgrep -f '[b]lackout/blackout.py' >/dev/null"
+    sleep 1.5
+    "$V" screenshot "$SHOTS/blackout-chooser.png"
+    sleep 6  # its countdown starts it by itself
+    "$V" screenshot "$SHOTS/blackout.png"
+    check "  ...which remembers what it started with" vm "grep -q '\"black\"' ~/.config/alttabsucks/blackout.json"
+    check "  ...and blacks the screen out, all of it" python3 -c "
+import sys, zlib, struct
+d = open(sys.argv[1], 'rb').read()
+w, h = struct.unpack('>II', d[16:24])
+raw = b''.join(d[i + 8:i + 8 + struct.unpack('>I', d[i:i + 4])[0]] for i in range(8, len(d)) if d[i + 4:i + 8] == b'IDAT')
+px = zlib.decompress(raw)
+assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
+" "$SHOTS/blackout.png"
+    "$V" key a
+    check "  ...and a key press takes it away" wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\""
+
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"
     desk '(python3 ~/alttabsucks/linux/startup/startup_manager.py --run >/dev/null 2>&1 &)'

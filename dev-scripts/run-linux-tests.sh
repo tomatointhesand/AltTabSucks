@@ -39,6 +39,7 @@ unit() { "$VM" ssh "cd ~/alttabsucks/linux/$1 && python3 -m unittest discover -s
 run "Server unit tests" unit server
 run "Toast unit tests" unit toast
 run "Startup manager unit tests" unit startup
+run "Blackout unit tests" unit blackout
 if [ "$reset" = 1 ]; then
     run "End-to-end (tests/linux/e2e.sh)" bash "$HERE/../tests/linux/e2e.sh" main
     "$VM" reboot || overall=1

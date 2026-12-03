@@ -261,6 +261,9 @@ const GROUPS = [
   { key: "splitTab", title: "Split browser tab into new window", types: ["splitTab"], defaultType: "splitTab" },
   { key: "mergeTabs", title: "Merge browser windows", types: ["mergeTabs"], defaultType: "mergeTabs" },
   { key: "tabSearch", title: "Search browser tabs", types: ["tabSearch"], defaultType: "tabSearch" },
+  // Blackout (linux/blackout): a black overlay on every monitor until a key or the mouse. Linux
+  // only for now: applyPlatform takes it out on Windows.
+  { key: "blackout", title: "Black screens (OLED care while away)", types: ["blackout"], defaultType: "blackout" },
   { key: "folder", title: "Open folder", types: ["folder"], defaultType: "folder" },
   { key: "runCommand", title: "Run command", types: ["runCommand"], defaultType: "runCommand" },
 ];
@@ -735,6 +738,8 @@ TYPE_COLUMNS.mergeTabs = SPLIT_MERGE_COLUMNS;
 // The tab search popup: just a key. It searches every profile, so no Profile column.
 TYPE_COLUMNS.tabSearch = SPLIT_MERGE_COLUMNS.slice(0, 2);
 // Switches to the file manager window/tab already showing the folder, or opens it.
+// Blackout: just a key.
+TYPE_COLUMNS.blackout = SPLIT_MERGE_COLUMNS.slice(0, 2);
 TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
   { label: "Folder", extraClass: "wide", build: (b) => textInput(b, "path", HINTS.folder) },
 ]);
@@ -744,6 +749,8 @@ TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
 // themselves (no Profile column). Idempotent — load() calls this on every load.
 function applyPlatform(platform) {
   if (platform !== "windows") return;
+  const bo = GROUPS.findIndex((g) => g.key === "blackout");
+  if (bo >= 0) { GROUPS.splice(bo, 1); delete GROUP_BY_TYPE.blackout; }
   document.getElementById("subtitle").innerHTML =
     "Shows the hotkeys in <code>lib/app-hotkeys.ahk</code>; saving rewrites just those lines (everything else in " +
     "the file is left alone, and the previous version is kept as <code>app-hotkeys.ahk.bak</code>). " +

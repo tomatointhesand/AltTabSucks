@@ -29,6 +29,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -375,6 +376,18 @@ class Bridge(dbus.service.Object):
             _spawn_detached([str(a) for a in argv])
         except OSError as e:
             print(f"AltTabSucks D-Bus bridge: LaunchCommand{list(argv)} failed: {e}")
+
+    @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
+    def ToggleBlackout(self, desktop_json):
+        # blackout hotkeys: its chooser, or take the blackout away (linux/blackout/blackout.py is
+        # single-instance: a second launch hands over to it). desktop_json: main.js's report of
+        # fullscreen windows and the active monitor.
+        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "blackout" / "blackout.py"),
+                "--desktop", str(desktop_json)]
+        try:
+            _spawn_detached(argv)
+        except OSError as e:
+            print(f"AltTabSucks D-Bus bridge: ToggleBlackout failed: {e}")
 
     @dbus.service.method(INTERFACE, in_signature="as", out_signature="s")
     def RunCommandWithOutput(self, argv):

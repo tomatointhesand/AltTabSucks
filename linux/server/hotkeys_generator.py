@@ -42,6 +42,8 @@ Binding "type" maps to one main.js function each:
                                   hardcoded into main.js/dbus_bridge.py.
   tabSearch                   -> showTabSearch(resourceClass) — the tab search popup (open tabs,
                                   then recently closed, then bookmarks; see tab_search.py).
+  blackout                    -> blackout() — a black overlay on every monitor until a key or the
+                                  mouse, or take it away (linux/blackout/blackout.py).
   folder                      -> focusOrOpenFolder(path) — switches to the Dolphin window/tab
                                   showing the folder, or opens it. Port of lib/explorer.ahk's
                                   FocusOrOpenFolder; "~" is expanded by dbus_bridge.py.
@@ -223,6 +225,8 @@ def generate_binding_js(binding: dict, browser_resource_class: str = "") -> str:
         if not resource_class:
             raise ValueError(_NO_BROWSER_CONFIGURED)
         call = f"showTabSearch({_js_string(resource_class)});"
+    elif kind == "blackout":
+        call = "blackout();"
     elif kind == "folder":
         path = (binding.get("path") or "").strip()
         if not path:
@@ -367,7 +371,7 @@ _ACTIONS = {
     # name: (min args, max args)
     "manageAppWindows": (2, 3), "cycleChromiumProfile": (2, 3), "focusTab": (4, 4),
     "runCommandWithToast": (2, 2), "splitFocusedTab": (2, 2), "mergeFocusedWindow": (2, 2),
-    "showTabSearch": (1, 1), "focusOrOpenFolder": (1, 1),
+    "showTabSearch": (1, 1), "focusOrOpenFolder": (1, 1), "blackout": (0, 0),
 }
 
 
@@ -401,6 +405,8 @@ def _binding_from_call(title, key, name, args):
         b.update(type="tabFocus", resourceClass=s(0), profileName=s(1), urlPatterns=lst(2), openUrl=s(3))
     elif name == "showTabSearch":
         b.update(type="tabSearch", resourceClass=s(0))
+    elif name == "blackout":
+        b.update(type="blackout")
     elif name == "focusOrOpenFolder":
         b.update(type="folder", path=s(0))
     elif name == "runCommandWithToast":
