@@ -72,11 +72,11 @@ class Runner:
             idle = self.desktop.idle_ms()
             self.waiting_since = self.clock()  # elsewhere, the 60 s limit counts from leaving it
             if idle < self.idle_ms:
-                self.status = "you're in it: counts down once you pause"
+                self.status = "counts down once you pause"
                 return self.IDLE_POLL_MS
             left = (self.idle_ms + self.MAX_IDLE_WAIT_MS - idle) / 1000
             if left > 0:
-                self.status = f"you're idle in it: sends in {int(left + 0.999)} s"
+                self.status = f"idle: sends in {int(left + 0.999)} s"
                 return self.IDLE_POLL_MS
         elif self.mode == "switch" and self.desktop.idle_ms() < self.idle_ms:
             now = self.clock()
