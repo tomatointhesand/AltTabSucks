@@ -254,8 +254,9 @@ class WineSwitchSender:
 
 
 class AppDesktop(Desktop):
-    def __init__(self, app, target_id, idle_watch):
+    def __init__(self, app, target_id, idle_watch, joystick_watch=None):
         self.app, self.target_id, self.idle_watch = app, target_id, idle_watch
+        self.joystick_watch = joystick_watch
 
     def target_exists(self):
         return not self.app.windows_known or any(w["id"] == self.target_id for w in self.app.windows)
@@ -264,7 +265,12 @@ class AppDesktop(Desktop):
         return self.app.active_id == self.target_id
 
     def idle_ms(self):
-        return self.idle_watch.idle_ms() if self.idle_watch else float("inf")
+        """Keyboard/mouse idle from the compositor, which doesn't count joysticks: those come from
+        joystick.py (flying on a stick isn't being away)."""
+        idle = self.idle_watch.idle_ms() if self.idle_watch else float("inf")
+        if self.joystick_watch:
+            idle = min(idle, self.joystick_watch.idle_ms())
+        return idle
 
 
 class Overlay:
@@ -760,12 +766,13 @@ class BackgroundInputApp(Gtk.Application):
         if self.active_run:
             self._stop_now("replaced")
         from idle import IdleWatch
+        from joystick import shared_watch
         idle_ms = max(1, int(routine.get("idleSeconds", 3))) * 1000
         plan = L.plan(L.parse(routine["steps"]), "switch")
         idle_watch = IdleWatch(idle_ms)
         wine = wine_app(window["pid"]) if window.get("pid") else None
         sender = WineSwitchSender(self, wine) if wine else SwitchSender(self, window["id"])
-        runner = Runner(plan, sender, AppDesktop(self, window["id"], idle_watch), mode="switch",
+        runner = Runner(plan, sender, AppDesktop(self, window["id"], idle_watch, shared_watch()), mode="switch",
                         idle_ms=idle_ms)
         stop = threading.Event()
         self.active_run = {"runner": runner, "stop": stop, "name": routine["name"], "target": window["resourceClass"],
