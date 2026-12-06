@@ -575,7 +575,7 @@ class ToastService(dbus.service.Object):
 
     @dbus.service.method(INTERFACE, in_signature="iiii")
     def ShowTabSearch(self, win_x, win_y, win_w, win_h):
-        # From main.js's showTabSearch; the geometry (active window, or screen) picks the monitor.
+        # From main.js's showTabSearch; the geometry (the primary monitor's) picks the monitor.
         self._tab_search.show(int(win_x), int(win_y), int(win_w), int(win_h))
 
     @dbus.service.method(INTERFACE, in_signature="ssiiiii")

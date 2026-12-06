@@ -729,7 +729,10 @@ function adminMenu() {
 
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
-    var geo = g ? { x: g.x, y: g.y, width: g.width, height: g.height } : workspace.activeScreen.geometry;
+    // Always on the primary monitor, wherever the focused window is: workspace.screens is in
+    // Plasma's output priority order (Display Configuration's "Primary"), so the first is it.
+    var primary = workspace.screens.length ? workspace.screens[0] : workspace.activeScreen;
+    var geo = primary.geometry;
     // The browser window in front, if any: its caption names the tab you're on, which the popup
     // leaves out (the popup takes keyboard focus, so the extension can't be relied on for this).
     var caption = (g && g.resourceClass === resourceClass) ? g.caption : "";
