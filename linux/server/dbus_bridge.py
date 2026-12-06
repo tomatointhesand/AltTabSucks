@@ -389,6 +389,17 @@ class Bridge(dbus.service.Object):
         except OSError as e:
             print(f"AltTabSucks D-Bus bridge: ToggleBlackout failed: {e}")
 
+    @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
+    def ToggleAdminMenu(self, desktop_json):
+        # adminMenu hotkeys: the Win+X-style admin menu, or close it (linux/adminmenu/admin_menu.py
+        # is single-instance: a second launch hands over to it). desktop_json: {"activeOutput"}.
+        argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "adminmenu" / "admin_menu.py"),
+                "--desktop", str(desktop_json)]
+        try:
+            _spawn_detached(argv)
+        except OSError as e:
+            print(f"AltTabSucks D-Bus bridge: ToggleAdminMenu failed: {e}")
+
     @dbus.service.method(INTERFACE, in_signature="as", out_signature="s")
     def RunCommandWithOutput(self, argv):
         # For runCommand hotkey bindings specifically — deliberately not LaunchCommand's

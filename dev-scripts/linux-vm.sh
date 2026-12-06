@@ -6,6 +6,7 @@
 #   linux-vm.sh start          boot it (window opens) and wait until SSH answers
 #   linux-vm.sh stop           shut it down
 #   linux-vm.sh reboot         restart and wait until SSH answers again (it logs on by itself)
+#   linux-vm.sh reboot --keys K...  the same, restarting by pressing these keys on the desktop
 #   linux-vm.sh reset [NAME]   stop, roll the disk back to a snapshot (default "browser"), start
 #   linux-vm.sh ssh [cmd]      a shell as tester (no cmd: interactive)
 #   linux-vm.sh root [cmd]     the same as root
@@ -94,14 +95,31 @@ case "${1:-}" in
         # Wait for a new boot ID rather than for SSH to drop: this VM reboots fast enough that
         # polling caught SSH down too rarely, and the loop sat out its whole timeout every run.
         boot_id() { ssh_vm "cat /proc/sys/kernel/random/boot_id" 2>/dev/null; }
-        old="$(boot_id)"
-        ssh -F "$SSH_CONFIG" archvm-root "systemctl reboot" 2>/dev/null || true
+        # reboot --keys K...: restart through the desktop instead (e.g. the admin menu's Meta+X, U,
+        # R); if that hasn't rebooted within a minute, systemctl does, and this exits 1.
+        old="$(boot_id)" via_keys=ok
+        if [ "${2:-}" = --keys ]; then
+            shift 2
+            for k in "$@"; do monitor "sendkey $k"; sleep 0.6; done
+            via_keys=no
+            for _ in $(seq 1 30); do  # going down (no answer) or already back with a new boot ID
+                new="$(boot_id)"
+                { [ -z "$new" ] || [ "$new" != "$old" ]; } && { via_keys=ok; break; }
+                sleep 2
+            done
+            if [ "$via_keys" = no ]; then
+                echo "the keys didn't restart it: rebooting with systemctl" >&2
+                ssh -F "$SSH_CONFIG" archvm-root "systemctl reboot" 2>/dev/null || true
+            fi
+        else
+            ssh -F "$SSH_CONFIG" archvm-root "systemctl reboot" 2>/dev/null || true
+        fi
         for _ in $(seq 1 90); do
             new="$(boot_id)"
             [ -n "$new" ] && [ "$new" != "$old" ] && break
             sleep 2
         done
-        wait_ssh && wait_desktop && echo "$NAME is back up"
+        wait_ssh && wait_desktop && echo "$NAME is back up" && [ "$via_keys" = ok ]
         ;;
     reset)
         "$0" stop

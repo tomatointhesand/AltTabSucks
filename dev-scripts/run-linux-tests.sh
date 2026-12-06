@@ -40,9 +40,12 @@ run "Server unit tests" unit server
 run "Toast unit tests" unit toast
 run "Startup manager unit tests" unit startup
 run "Blackout unit tests" unit blackout
+run "Admin menu unit tests" unit adminmenu
 if [ "$reset" = 1 ]; then
     run "End-to-end (tests/linux/e2e.sh)" bash "$HERE/../tests/linux/e2e.sh" main
-    "$VM" reboot || overall=1
+    # The restart for the logon check goes through the admin menu: Meta+X, U (shut down or sign
+    # out), R (restart): Plasma's own logoutAndReboot.
+    run "Restart from the admin menu (Meta+X, U, R)" "$VM" reboot --keys meta_l-x u r
     run "Logon and uninstall (tests/linux/e2e.sh logon)" bash "$HERE/../tests/linux/e2e.sh" logon
     echo; echo "Screenshots and logs: $ALTTABSUCKS_TEST_SHOTS"
 else

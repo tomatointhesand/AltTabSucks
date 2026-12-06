@@ -720,6 +720,13 @@ function blackout() {
     bridgeCall("ToggleBlackout", [JSON.stringify({ fullscreen: fullscreen, activeOutput: active })], function () {});
 }
 
+// adminMenu bindings: the Win+X-style admin menu on the monitor you're on, or close it
+// (linux/adminmenu/admin_menu.py, started by the bridge).
+function adminMenu() {
+    var active = workspace.activeScreen ? String(workspace.activeScreen.name) : "";
+    bridgeCall("ToggleAdminMenu", [JSON.stringify({ activeOutput: active })], function () {});
+}
+
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
     var geo = g ? { x: g.x, y: g.y, width: g.width, height: g.height } : workspace.activeScreen.geometry;

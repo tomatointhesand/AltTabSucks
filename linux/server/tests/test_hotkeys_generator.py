@@ -226,6 +226,15 @@ class BlackoutBindingTestCase(unittest.TestCase):
         self.assertEqual((parsed["type"], parsed["key"], parsed["title"]), ("blackout", "Ctrl+Alt+Shift+Escape", "Black screens"))
 
 
+class AdminMenuBindingTestCase(unittest.TestCase):
+    def test_generates_and_parses_back(self):
+        b = {"type": "adminMenu", "title": "Admin menu", "key": "Meta+X", "enabled": True}
+        js = generate_binding_js(b)
+        self.assertIn("adminMenu();", js)
+        (parsed,) = parse_hotkeys_js(js)["bindings"]
+        self.assertEqual((parsed["type"], parsed["key"], parsed["title"]), ("adminMenu", "Meta+X", "Admin menu"))
+
+
 class TabSearchBindingTestCase(unittest.TestCase):
     def test_generates_and_parses_back(self):
         b = {"type": "tabSearch", "title": "Search tabs", "key": "Ctrl+Alt+Shift+A", "enabled": True}

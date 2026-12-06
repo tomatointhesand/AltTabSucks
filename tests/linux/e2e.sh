@@ -151,6 +151,37 @@ assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
     "$V" key a
     wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\"" || true
 
+    # ---- admin menu (linux/adminmenu): Meta+X like Windows' Win+X --------------------------------
+    # Its power list's Restart (Meta+X, U, R) is what reboots the VM for the logon phase.
+    menu_up() { vm "pgrep -f '[a]dminmenu/admin_menu.py' >/dev/null"; }
+    menu_gone() { ! menu_up; }
+    check "the starter set has the admin menu hotkey" vm "grep -q 'Meta+X.*adminMenu();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
+    vm "pkill -x dolphin; true"
+    "$V" key meta_l-x
+    check "Meta+X opens the admin menu" wait_for 15 menu_up
+    sleep 1.5
+    "$V" screenshot "$SHOTS/admin-menu.png"
+    "$V" key e
+    check "  ...E (File Explorer) opens Dolphin" wait_for 15 running dolphin
+    check "  ...and closes the menu" wait_for 10 menu_gone
+    vm "pkill -x dolphin; true"
+    "$V" key meta_l-x
+    wait_for 15 menu_up
+    sleep 1.5
+    "$V" key u
+    sleep 1
+    "$V" screenshot "$SHOTS/admin-menu-power.png"
+    "$V" key esc
+    sleep 0.5
+    check "  ...U opens the power list, and Esc only closes that" menu_up
+    "$V" key esc
+    check "  ...a second Esc closes the menu" wait_for 10 menu_gone
+    "$V" key meta_l-x
+    wait_for 15 menu_up
+    sleep 1.5
+    "$V" key meta_l-x
+    check "  ...and Meta+X again closes it" wait_for 10 menu_gone
+
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"
     desk '(python3 ~/alttabsucks/linux/startup/startup_manager.py --run >/dev/null 2>&1 &)'
