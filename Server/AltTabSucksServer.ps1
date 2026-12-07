@@ -114,9 +114,13 @@ function Get-ConfiguredBrowser {
 # The Hotkeys page's settings panel: the startup manager is on when its logon task exists
 # (installer.ps1 -Action startup-on|startup-off, run by POST /settings).
 $installerPath = Join-Path $repoRoot "installer.ps1"
+# Stored settings (the tab search popup's monitor) are in OsSettings.ps1's settings.json.
+. (Join-Path $PSScriptRoot "OsSettings.ps1")
+$osSettingsPath = Join-Path $env:LOCALAPPDATA "AltTabSucks\settings.json"
 function Get-OsSettings {
     @{ platform = "windows"
-       startupManager = @{ enabled = [bool](Get-ScheduledTask -TaskName "AltTabSucks Startup" -ErrorAction SilentlyContinue) } }
+       startupManager = @{ enabled = [bool](Get-ScheduledTask -TaskName "AltTabSucks Startup" -ErrorAction SilentlyContinue) }
+       tabSearchMonitor = (Read-OsSettings $osSettingsPath).tabSearchMonitor }
 }
 
 try { while ($listener.IsListening) {
@@ -235,20 +239,30 @@ try { while ($listener.IsListening) {
 
         } elseif ($method -eq "POST" -and $path -eq "/settings") {
             # {"startupManager": true|false} switches the startup manager on or off
-            # (installer.ps1 -Action startup-on|startup-off; this server is elevated, so no UAC).
-            $wanted = $null
+            # (installer.ps1 -Action startup-on|startup-off; this server is elevated, so no UAC);
+            # {"tabSearchMonitor": ...} is stored (OsSettings.ps1). Either or both.
+            $parsed = $null
             if ($req.ContentLength64 -ge 0 -and $req.ContentLength64 -le 4KB) {
                 $reader = [System.IO.StreamReader]::new($req.InputStream, [System.Text.Encoding]::UTF8)
                 $body   = $reader.ReadToEnd()
                 $reader.Close()
-                try { $wanted = ($body | ConvertFrom-Json -AsHashtable).startupManager } catch {}
+                try { $parsed = $body | ConvertFrom-Json -AsHashtable } catch {}
             }
-            if ($wanted -isnot [bool]) {
-                Send-Json $res @{ error = 'expected {"startupManager": true|false}' } 400
+            $post = ConvertFrom-SettingsPost $parsed
+            if ($post.error) {
+                Send-Json $res @{ error = $post.error } 400
             } else {
-                $out = $null | & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installerPath `
-                           -Action $(if ($wanted) { "startup-on" } else { "startup-off" }) 2>&1 | Out-String
-                if ($LASTEXITCODE -ne 0) { Send-Json $res @{ error = $out.Trim() } 500 }
+                $failed = $null
+                if ($post.changes.Count) {
+                    try { Save-OsSettings $post.changes $osSettingsPath }
+                    catch { $failed = "couldn't save the settings: $($_.Exception.Message)" }
+                }
+                if (-not $failed -and $null -ne $post.startupManager) {
+                    $out = $null | & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installerPath `
+                               -Action $(if ($post.startupManager) { "startup-on" } else { "startup-off" }) 2>&1 | Out-String
+                    if ($LASTEXITCODE -ne 0) { $failed = $out.Trim() }
+                }
+                if ($failed) { Send-Json $res @{ error = $failed } 500 }
                 else { Send-Json $res (Get-OsSettings) }
             }
 

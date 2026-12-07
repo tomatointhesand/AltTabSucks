@@ -38,6 +38,8 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
+import os_settings  # the Hotkeys page's stored settings (settings.json)
+
 PORT = 9876
 
 # Server/token.txt at the repo root — same relative location the Windows server and
@@ -145,6 +147,7 @@ class AppState:
         # /hotkeys-config POST test.
         self.legacy_hotkeys_json_path: Path = LEGACY_HOTKEYS_JSON_PATH
         self.hotkeys_js_path: Path = HOTKEYS_JS_PATH
+        self.settings_path: Path = os_settings.settings_path()  # the Hotkeys page's stored settings
         # Same overridability reasoning as the two paths above: POST /hotkeys-config runs this
         # after writing hotkeys.js, to actually deploy it — real installer.sh in production,
         # overridden to a harmless stub (["true"]/["false"]) in tests so they exercise the real
@@ -524,18 +527,26 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
             elif path == "/settings":
                 # The Hotkeys page's settings panel: {"startupManager": true|false} switches the
-                # startup manager on or off (installer.sh startup-on|startup-off).
+                # startup manager on or off (installer.sh startup-on|startup-off);
+                # {"tabSearchMonitor": ...} is stored (os_settings.py). Either or both.
                 body = self._read_body(SMALL_MAX_BODY)
                 if body is None:
                     return
                 try:
-                    wanted = json.loads(body).get("startupManager")
-                except (json.JSONDecodeError, AttributeError):
-                    wanted = None
-                if not isinstance(wanted, bool):
-                    self._end_json(400, {"error": "expected {\"startupManager\": true|false}"})
+                    parsed = json.loads(body)
+                except json.JSONDecodeError:
+                    parsed = None
+                wanted, changes, problem = os_settings.parse_post(parsed)
+                if problem:
+                    self._end_json(400, {"error": problem})
                     return
-                err = _run_installer(state, "startup-on" if wanted else "startup-off", 60)
+                if changes:
+                    try:
+                        os_settings.save(changes, state.settings_path)
+                    except OSError as e:
+                        self._end_json(500, {"error": f"couldn't save the settings: {e}"})
+                        return
+                err = None if wanted is None else _run_installer(state, "startup-on" if wanted else "startup-off", 60)
                 if err:
                     self._end_json(500, {"error": err})
                 else:
@@ -721,7 +732,8 @@ def _run_installer(state, action: str, timeout: int):
 def _settings(state) -> dict:
     """GET /settings: the OS-specific settings the Hotkeys page shows (same shape as Windows')."""
     return {"platform": "linux",
-            "startupManager": {"enabled": _run_installer(state, "startup-enabled", 10) is None}}
+            "startupManager": {"enabled": _run_installer(state, "startup-enabled", 10) is None},
+            "tabSearchMonitor": os_settings.load(state.settings_path)["tabSearchMonitor"]}
 
 
 def _read_hotkeys_js(state) -> str:

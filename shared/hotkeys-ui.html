@@ -228,6 +228,17 @@
       </div>
       <button id="openStartupManager">Open startup manager</button>
     </div>
+    <div class="setting">
+      <div class="setting-text">
+        <div class="setting-name"><label for="tabSearchMonitor">Tab search opens on</label></div>
+        <div class="setting-desc" id="tabSearchMonitorDesc">Which display the tab search popup appears on.</div>
+      </div>
+      <select id="tabSearchMonitor" aria-describedby="tabSearchMonitorDesc">
+        <option value="primary">The primary display</option>
+        <option value="mouse">The display the mouse is on</option>
+        <option value="browser">The browser's display, when a browser window is in front (else the mouse's)</option>
+      </select>
+    </div>
     <div id="settingsStatus" class="status"></div>
   </section>
 
@@ -1083,6 +1094,7 @@ const SETTINGS_TEXT = {
 const settingsPanel = document.getElementById("settingsPanel");
 const settingsToggle = document.getElementById("settingsToggle");
 const startupSwitch = document.getElementById("startupManagerSwitch");
+const tabSearchMonitorSelect = document.getElementById("tabSearchMonitor");
 
 function setSettingsStatus(msg, isError) {
   const el = document.getElementById("settingsStatus");
@@ -1097,18 +1109,41 @@ function showSettings(settings) {
   const on = !!(settings.startupManager && settings.startupManager.enabled);
   startupSwitch.checked = on;
   document.getElementById("startupManagerState").textContent = on ? "On" : "Off";
+  tabSearchMonitorSelect.value = settings.tabSearchMonitor || "primary";
 }
 
 async function loadSettings() {
-  startupSwitch.disabled = true;
+  startupSwitch.disabled = tabSearchMonitorSelect.disabled = true;
   try {
     showSettings(await apiGet("/settings"));
   } catch (e) {
     setSettingsStatus("Couldn't read the settings: " + e.message, true);
   } finally {
-    startupSwitch.disabled = false;
+    startupSwitch.disabled = tabSearchMonitorSelect.disabled = false;
   }
 }
+
+// Stored at once (settings.json); the next tab search popup opens where this says.
+tabSearchMonitorSelect.addEventListener("change", async () => {
+  const wanted = tabSearchMonitorSelect.value;
+  tabSearchMonitorSelect.disabled = true;
+  try {
+    const res = await fetch("/settings", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tabSearchMonitor: wanted }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || `HTTP ${res.status}`);
+    showSettings(result);
+    setSettingsStatus("Saved: the tab search popup now opens on " +
+      tabSearchMonitorSelect.selectedOptions[0].textContent.replace(/^The /, "the ") + ".", false);
+  } catch (e) {
+    setSettingsStatus("Couldn't save where tab search opens: " + e.message, true);
+    await loadSettings();
+  } finally {
+    tabSearchMonitorSelect.disabled = false;
+  }
+});
 
 settingsToggle.addEventListener("click", () => {
   const open = settingsPanel.hidden;

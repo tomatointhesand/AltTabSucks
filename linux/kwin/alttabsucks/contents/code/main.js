@@ -729,22 +729,35 @@ function adminMenu() {
 
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
-    // Always on the primary monitor, wherever the focused window is: screenOrder lists the outputs
-    // in priority order (KWin sorts them by backend output priority, so Display Configuration's
-    // "Primary" is first, and the list re-sorts when that changes), while screens is in
-    // enumeration order — its first entry is not necessarily the primary.
-    var order = workspace.screenOrder;
-    var primary = (order && order.length) ? order[0]
-        : (workspace.screens.length ? workspace.screens[0] : workspace.activeScreen);
-    var geo = primary.geometry;
+    var browserInFront = !!(g && g.resourceClass === resourceClass);
     // The browser window in front, if any: its caption names the tab you're on, which the popup
     // leaves out (the popup takes keyboard focus, so the extension can't be relied on for this).
-    var caption = (g && g.resourceClass === resourceClass) ? g.caption : "";
-    bridgeCall("BeginTabSearch", [caption], function () {
+    var caption = browserInFront ? g.caption : "";
+    // The bridge answers with the Hotkeys page's choice of monitor (settings.json).
+    bridgeCall("BeginTabSearch", [caption], function (mode) {
+        var geo = tabSearchOutput(mode, browserInFront ? g : null).geometry;
         callDBus(TOAST_BUS_NAME, TOAST_OBJECT_PATH, TOAST_INTERFACE, "ShowTabSearch",
             geo.x, geo.y, geo.width, geo.height, function () {});
         pollTabSearch(resourceClass, Date.now() + TAB_SEARCH_MAX_OPEN_MS);
     });
+}
+
+// Which monitor the tab search popup opens on (the Hotkeys page's setting):
+//   "primary"  the primary monitor. screenOrder lists the outputs in priority order (KWin sorts
+//              them by backend output priority, so Display Configuration's "Primary" is first,
+//              and the list re-sorts when that changes), while screens is in enumeration order:
+//              its first entry is not necessarily the primary.
+//   "mouse"    the one the pointer is on
+//   "browser"  the browser window's, when one is in front (browserWindow); else the pointer's
+function tabSearchOutput(mode, browserWindow) {
+    if (mode === "browser" && browserWindow && browserWindow.output) return browserWindow.output;
+    if (mode === "mouse" || mode === "browser") {
+        var underPointer = workspace.screenAt(workspace.cursorPos);
+        if (underPointer) return underPointer;
+    }
+    var order = workspace.screenOrder;
+    return (order && order.length) ? order[0]
+        : (workspace.screens.length ? workspace.screens[0] : workspace.activeScreen);
 }
 
 function pollTabSearch(resourceClass, deadline) {

@@ -79,6 +79,15 @@ try {
     $settings = Invoke-Api GET "/settings"
     Check ($settings.Status -eq 200 -and $settings.Json.platform -eq "windows" -and $settings.Json.startupManager.enabled -eq $false) "  ...and GET /settings says so" ($settings.Json | ConvertTo-Json -Compress)
 
+    # Where the tab search popup opens: stored in settings.json, which lib/tab-search.ahk reads.
+    Check ($settings.Json.tabSearchMonitor -eq "primary") "tab search opens on the primary monitor by default" ($settings.Json | ConvertTo-Json -Compress)
+    $ts = Invoke-Api POST "/settings" @{ tabSearchMonitor = "browser" }
+    $stored = Get-Content "$env:LOCALAPPDATA\AltTabSucks\settings.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
+    Check ($ts.Status -eq 200 -and $ts.Json.tabSearchMonitor -eq "browser" -and $stored.tabSearchMonitor -eq "browser") `
+        "  ...POST /settings stores another choice" "$($ts.Status) $($ts.Json | ConvertTo-Json -Compress)"
+    Check ((Invoke-Api POST "/settings" @{ tabSearchMonitor = "left" }).Status -eq 400) "  ...and refuses one it doesn't know"
+    Invoke-Api POST "/settings" @{ tabSearchMonitor = "primary" } | Out-Null
+
     # Switched on (the Hotkeys page's settings switch; the page itself is driven further down).
     $on = Invoke-Api POST "/settings" @{ startupManager = $true }
     Check ($on.Status -eq 200 -and $on.Json.startupManager.enabled -eq $true) "POST /settings switches the startup manager on" ($on.Json | ConvertTo-Json -Compress)

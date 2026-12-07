@@ -25,6 +25,7 @@ _SwitcherSetHotkeysEnabled(SWITCHER_ENABLED)  ; after config.ahk, which may swit
 #Include lib\chromium.ahk     ; Chromium profile cycling + tab focus via AltTabSucks server
 #Include lib\firefox.ahk      ; Firefox profile cycling + tab focus via AltTabSucks server
 #Include lib\listview-groups.ahk  ; ListView group headers (tab search)
+#Include lib\tab-search-logic.ahk  ; which monitor the popup opens on (pure, tested)
 #Include lib\tab-search.ahk   ; tab search popup (ShowTabSearch, Alt+A)
 #Include lib\app-hotkeys.ahk  ; general app + browser hotkeys
 #Include lib\json.ahk         ; Json_Parse, Json_Stringify

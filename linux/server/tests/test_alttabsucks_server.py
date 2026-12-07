@@ -44,6 +44,7 @@ class ServerTestCase(unittest.TestCase):
         self.state.hotkeys_js_path = Path(self._hotkeys_tmpdir.name) / "hotkeys.js"
         self.state.tab_search.path = Path(self._hotkeys_tmpdir.name) / "browser-data.json"
         self.state.favicons.dir = Path(self._hotkeys_tmpdir.name) / "favicons"
+        self.state.settings_path = Path(self._hotkeys_tmpdir.name) / "settings.json"
         # Never let a test invoke the real installer.sh (which would touch the real KWin script
         # installation) — see AppState.deploy_command's docstring. "true" is a real subprocess
         # (exit 0, no output) so POST /hotkeys-config's subprocess.run()-and-report-the-result
@@ -513,7 +514,8 @@ esac
         log = self.fake_installer()
         status, _, body = self.request("GET", "/settings")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body), {"platform": "linux", "startupManager": {"enabled": False}})
+        self.assertEqual(json.loads(body), {"platform": "linux", "startupManager": {"enabled": False},
+                                            "tabSearchMonitor": "primary"})
         status, _, body = self.request("POST", "/settings", json_body={"startupManager": True})
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(body)["startupManager"]["enabled"])
@@ -521,6 +523,18 @@ esac
         self.assertFalse(json.loads(body)["startupManager"]["enabled"])
         self.assertEqual(log.read_text().split(),
                          ["startup-enabled", "startup-on", "startup-enabled", "startup-off", "startup-enabled"])
+
+    def test_settings_store_the_tab_search_monitor(self):
+        log = self.fake_installer()
+        status, _, body = self.request("POST", "/settings", json_body={"tabSearchMonitor": "browser"})
+        self.assertEqual((status, json.loads(body)["tabSearchMonitor"]), (200, "browser"))
+        self.assertEqual(json.loads(self.state.settings_path.read_text()), {"tabSearchMonitor": "browser"})
+        self.assertEqual(log.read_text().split(), ["startup-enabled"], "the startup manager left alone")
+        status, _, body = self.request("GET", "/settings")
+        self.assertEqual(json.loads(body)["tabSearchMonitor"], "browser")
+        status, _, _ = self.request("POST", "/settings", json_body={"tabSearchMonitor": "left"})
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(self.state.settings_path.read_text())["tabSearchMonitor"], "browser")
 
     def test_settings_post_reports_a_failure_and_rejects_bad_bodies(self):
         self.fake_installer(fail_on="startup-on")

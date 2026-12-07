@@ -286,11 +286,15 @@ class Bridge(dbus.service.Object):
         # Mirrors POST /switchtab's {openUrl} variant.
         self._state.switch_queue[str(profile)] = {"openUrl": str(url)}
 
-    @dbus.service.method(INTERFACE, in_signature="s")
+    @dbus.service.method(INTERFACE, in_signature="s", out_signature="s")
     def BeginTabSearch(self, current_caption):
         # main.js, right before showing the tab search popup — see tab_search_state.py. The caption
         # of the browser window in front ("" if it isn't one) leaves the tab you're on out.
+        # Returns the Hotkeys page's choice of monitor for the popup (os_settings.py):
+        # "primary", "mouse" or "browser".
         self._state.tab_search.begin(str(current_caption))
+        import os_settings
+        return os_settings.load(self._state.settings_path)["tabSearchMonitor"]
 
     @dbus.service.method(INTERFACE, in_signature="", out_signature="s")
     def TakeTabSearchResult(self):

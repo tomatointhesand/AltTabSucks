@@ -50,7 +50,7 @@ ShowTabSearch() {
     g.OnEvent("Escape", (*) => _TabSearchClose())
     _TabSearchRefresh()
 
-    ; Centered on the monitor of the window that was in front.
+    ; Centered on the monitor the Hotkeys page's setting picks (_TabSearchMonitor).
     MonitorGetWorkArea(_TabSearchMonitor(), &l, &t, &r, &b)
     g.Show("Hide")
     g.GetPos(, , &w, &h)
@@ -58,16 +58,30 @@ ShowTabSearch() {
     edit.Focus()
 }
 
+; The monitor for the popup: the primary, the mouse pointer's, or the browser window's when one is
+; in front (else the pointer's), by the Hotkeys page's setting (settings.json, read each time so a
+; change applies at once; decided by _TabSearchMonitorFor in tab-search-logic.ahk).
 _TabSearchMonitor() {
+    text := ""
+    try text := FileRead(EnvGet("LOCALAPPDATA") "\AltTabSucks\settings.json", "UTF-8")
+    mode := _TabSearchMonitorSetting(text)
+    monitors := []
+    Loop MonitorGetCount() {
+        MonitorGet(A_Index, &l, &t, &r, &b)
+        monitors.Push({l: l, t: t, r: r, b: b})
+    }
+    browserRect := ""
     try {
-        WinGetPos(&x, &y, &w, &h, "A")
-        Loop MonitorGetCount() {
-            MonitorGet(A_Index, &l, &t, &r, &b)
-            if x + w // 2 >= l && x + w // 2 < r && y + h // 2 >= t && y + h // 2 < b
-                return A_Index
+        winFilter := (IsSet(CHROMIUM_EXE) && CHROMIUM_EXE = "") ? "ahk_class MozillaWindowClass ahk_exe firefox.exe"
+            : "ahk_class Chrome_WidgetWin_1 ahk_exe " _chromiumExe
+        if WinActive(winFilter) {
+            WinGetPos(&x, &y, &w, &h, "A")
+            browserRect := {x: x, y: y, w: w, h: h}
         }
     }
-    return MonitorGetPrimary()
+    CoordMode("Mouse", "Screen")
+    MouseGetPos(&mx, &my)
+    return _TabSearchMonitorFor(mode, browserRect, mx, my, monitors, MonitorGetPrimary())
 }
 
 _TabSearchClose() {

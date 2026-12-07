@@ -87,6 +87,13 @@ if [ "$PHASE" = main ]; then
     check "the startup manager is off after install" eval '! startup_enabled'
     check "  ...and Plasma keeps its autostart apps" not_hidden
     check "  ...and GET /settings says so" eval "api GET /settings | grep -q '\"enabled\": false'"
+    # Where the tab search popup opens (the settings panel's dropdown): stored in settings.json,
+    # and the bridge hands it to main.js as the popup opens.
+    check "tab search opens on the primary monitor by default" eval "api GET /settings | grep -q '\"tabSearchMonitor\": \"primary\"'"
+    check "  ...POST /settings stores another choice" eval "api POST /settings '{\"tabSearchMonitor\": \"browser\"}' | grep -q '\"tabSearchMonitor\": \"browser\"' && vm 'grep -q browser ~/.config/alttabsucks/settings.json'"
+    check "  ...which the bridge gives the KWin script" desk "qdbus6 com.github.tomatointhesand.AltTabSucks /com/github/tomatointhesand/AltTabSucks com.github.tomatointhesand.AltTabSucks.BeginTabSearch '' | grep -qx browser"
+    check "  ...and it refuses one it doesn't know" eval "! api POST /settings '{\"tabSearchMonitor\": \"left\"}'"  # curl -f: a 400 fails
+    api POST /settings '{"tabSearchMonitor": "primary"}' >/dev/null
     check "POST /settings switches it on" eval "api POST /settings '{\"startupManager\": true}' | grep -q '\"enabled\": true'"
     check "  ...it runs at logon" startup_enabled
     check "  ...and is in the app menu" vm "test -f ~/.local/share/applications/org.alttabsucks.Startup.desktop"
