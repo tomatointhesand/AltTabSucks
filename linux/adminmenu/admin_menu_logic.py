@@ -131,3 +131,53 @@ def markup(label, key):
 def can_hibernate_answer(reply):
     """From logind's CanHibernate reply as gdbus prints it, e.g. "('yes',)"."""
     return any(f"'{v}'" in (reply or "") for v in ("yes", "challenge"))
+
+
+# ---- rofi script mode (admin_menu.py) ------------------------------------------------------------
+# rofi runs admin_menu.py for each list it shows: ROFI_RETV says why (0 first call, 1 an entry
+# picked with Enter or a click, 10-28 custom key 1-19), ROFI_INFO is the picked row's action and
+# ROFI_DATA which list was showing. Custom keys 1-18 are the menu's letters (HOT_KEYS), 19 is Esc.
+
+HOT_KEYS = sorted({e[1] for e in MAIN + POWER_MENU if e is not SEPARATOR})
+ESC_RETV = 28
+assert len(HOT_KEYS) <= 18, "rofi has 19 custom keys, one of them Esc"
+# Letters no entry uses do nothing (as on Windows) rather than type into rofi's hidden filter.
+UNUSED_KEYS = [c for c in "abcdefghijklmnopqrstuvwxyz0123456789" if c not in HOT_KEYS] + ["space"]
+
+
+def step(level, retv, info, shown_for):
+    """What one script call does: ("show", level, selected row or None), ("run", action) or
+    ("quit",). shown_for(level) -> that list as shown (entries())."""
+    level = level if level in ("main", POWER) else "main"
+    if retv == 0:
+        return ("show", "main", None)
+    if retv == ESC_RETV:
+        # Back to the main list (on its first row: rofi 2.1 ignores new-selection after a custom key).
+        return ("show", "main", None) if level == POWER else ("quit",)
+    if retv == 1:
+        action = info or None
+    elif 10 <= retv < 10 + len(HOT_KEYS):
+        action = action_for_key(shown_for(level), HOT_KEYS[retv - 10])
+    else:
+        action = None
+    if action is None:
+        return ("show", level, "keep")
+    if action == POWER:
+        return ("show", POWER, None)
+    return ("run", action)
+
+
+def rofi_rows(shown):
+    """The rows rofi shows: Pango markup, with the action as the row's info. Separators are left
+    out (rofi has no unselectable divider that arrow keys skip)."""
+    out = []
+    for e in shown:
+        if e is SEPARATOR:
+            continue
+        text, beside = markup(e[0], e[1])
+        if e[2] == POWER:
+            text += "  ›"
+        elif beside:
+            text += f"  <span alpha='55%'>{beside}</span>"
+        out.append(f"{text}\0info\x1f{e[2]}")
+    return out

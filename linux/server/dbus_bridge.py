@@ -391,8 +391,8 @@ class Bridge(dbus.service.Object):
 
     @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
     def ToggleAdminMenu(self, desktop_json):
-        # adminMenu hotkeys: the Win+X-style admin menu, or close it (linux/adminmenu/admin_menu.py
-        # is single-instance: a second launch hands over to it). desktop_json: {"activeOutput"}.
+        # adminMenu hotkeys: the Win+X-style admin menu, or close it if it's open
+        # (linux/adminmenu/admin_menu.py, which runs rofi). desktop_json: {"activeOutput"}.
         argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "adminmenu" / "admin_menu.py"),
                 "--desktop", str(desktop_json)]
         try:

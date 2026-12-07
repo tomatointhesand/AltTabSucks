@@ -60,7 +60,7 @@ Needs `quickemu`/`quickget`, `genisoimage`, `socat` and ImageMagick on the host.
 3. **Install** (from the repo root): boot the live ISO, then run `tests/linux/install-arch.sh` in
    it. It partitions the disk (UEFI, systemd-boot, ext4), installs Arch with `plasma-desktop`
    (not the whole Plasma group), SDDM autologin into Plasma Wayland, SSH, Chromium, Kate, KCalc,
-   Dolphin and AltTabSucks' dependencies, and turns off screen locking:
+   Dolphin, rofi (the admin menu) and AltTabSucks' dependencies, and turns off screen locking:
 
    ```bash
    (cd ~/VMs && quickemu --vm archlinux-latest.conf)

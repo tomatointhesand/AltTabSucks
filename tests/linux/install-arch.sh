@@ -22,7 +22,7 @@ mount --mkdir "${DISK}1" /mnt/boot
 # check_deps: kpackage/kconfig/qt6-tools for kpackagetool6/kwriteconfig6/qdbus6, python-dbus,
 # python-gobject, gtk4-layer-shell).
 pacstrap -K /mnt base linux sudo openssh networkmanager vim \
-    plasma-desktop sddm sddm-kcm breeze-gtk konsole dolphin kate kcalc xdg-user-dirs noto-fonts \
+    plasma-desktop sddm sddm-kcm breeze-gtk konsole dolphin kate kcalc rofi xdg-user-dirs noto-fonts \
     chromium python python-dbus python-gobject gtk4 gtk4-layer-shell qt6-tools kpackage kconfig \
     git socat qemu-guest-agent
 

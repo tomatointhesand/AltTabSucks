@@ -575,6 +575,11 @@ do_install() {
     install_service
     install_kwin_script
     install_toast_service
+    # The admin menu (Meta+X) is drawn by rofi: optional, everything else works without it.
+    if ! command -v rofi >/dev/null 2>&1; then
+        echo
+        echo "Note: the admin menu (Meta+X, like Windows' Win+X) needs rofi: sudo pacman -S rofi"
+    fi
     # Off by default (the Hotkeys page's settings switch it on); a reinstall keeps it on.
     if startup_manager_enabled; then install_startup_manager ask; fi
 

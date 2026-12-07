@@ -153,7 +153,7 @@ assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
 
     # ---- admin menu (linux/adminmenu): Meta+X like Windows' Win+X --------------------------------
     # Its power list's Restart (Meta+X, U, R) is what reboots the VM for the logon phase.
-    menu_up() { vm "pgrep -f '[a]dminmenu/admin_menu.py' >/dev/null"; }
+    menu_up() { vm "pgrep -f '[a]dmin-menu.rasi' >/dev/null"; }  # rofi, with the menu's theme
     menu_gone() { ! menu_up; }
     check "the starter set has the admin menu hotkey" vm "grep -q 'Meta+X.*adminMenu();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
     vm "pkill -x dolphin; true"
@@ -168,6 +168,9 @@ assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
     "$V" key meta_l-x
     wait_for 15 menu_up
     sleep 1.5
+    "$V" key x
+    sleep 0.5
+    check "  ...a letter no entry uses does nothing" menu_up
     "$V" key u
     sleep 1
     "$V" screenshot "$SHOTS/admin-menu-power.png"

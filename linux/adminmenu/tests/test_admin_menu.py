@@ -83,5 +83,47 @@ class MarkupTestCase(unittest.TestCase):
         self.assertEqual(L.markup("A & _B", "b")[0], "A &amp; <u>B</u>")
 
 
+class RofiStepTestCase(unittest.TestCase):
+    def shown(self, level):
+        return L.entries(level, EVERYTHING, can_hibernate=False)
+
+    def key(self, letter):
+        return 10 + L.HOT_KEYS.index(letter)
+
+    def test_win_x_u_s(self):
+        self.assertEqual(L.step("", 0, "", self.shown), ("show", "main", None))
+        self.assertEqual(L.step("main", self.key("u"), "", self.shown), ("show", L.POWER, None))
+        self.assertEqual(L.step(L.POWER, self.key("s"), "", self.shown), ("run", "sleep"))
+        self.assertEqual(L.step(L.POWER, self.key("u"), "", self.shown), ("run", "shutDown"))
+        self.assertEqual(L.step(L.POWER, self.key("i"), "", self.shown), ("run", "signOut"))
+
+    def test_same_letter_means_what_the_list_showing_says(self):
+        self.assertEqual(L.step("main", self.key("s"), "", self.shown), ("run", "search"))
+        self.assertEqual(L.step("main", self.key("i"), "", self.shown), ("run", "terminal"))
+
+    def test_letters_that_pick_nothing_keep_the_list(self):
+        self.assertEqual(L.step(L.POWER, self.key("e"), "", self.shown), ("show", L.POWER, "keep"))
+        self.assertEqual(L.step(L.POWER, self.key("h"), "", self.shown), ("show", L.POWER, "keep"), "no hibernate here")
+        self.assertEqual(L.step("main", self.key("h"), "", self.shown), ("show", "main", "keep"))
+
+    def test_enter_and_clicks(self):
+        self.assertEqual(L.step("main", 1, "fileExplorer", self.shown), ("run", "fileExplorer"))
+        self.assertEqual(L.step("main", 1, L.POWER, self.shown), ("show", L.POWER, None))
+
+    def test_esc_backs_out_then_closes(self):
+        self.assertEqual(L.step(L.POWER, L.ESC_RETV, "", self.shown), ("show", "main", None))
+        self.assertEqual(L.step("main", L.ESC_RETV, "", self.shown), ("quit",))
+
+    def test_keys_fit_rofi(self):
+        self.assertLessEqual(len(L.HOT_KEYS), 18)
+        self.assertFalse(set(L.HOT_KEYS) & set(L.UNUSED_KEYS))
+
+    def test_rows(self):
+        rows = L.rofi_rows(self.shown("main"))
+        self.assertTrue(rows[0].startswith("Installed apps  <span"), rows[0])
+        self.assertTrue(rows[0].endswith("\0info\x1finstalledApps"))
+        self.assertFalse(any(r.startswith("\0") for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()

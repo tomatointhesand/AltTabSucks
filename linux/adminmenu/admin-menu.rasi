@@ -1,0 +1,32 @@
+/* The admin menu's look (admin_menu.py runs rofi with -no-config -theme this file): a dark list
+   bottom-left, above the panel, like Windows' Win+X menu. */
+* {
+    bg: #202020fa;
+    fg: #efefef;
+    sel: #2f6fbf;
+    border-c: #5a5a5a;
+    font: "sans 10";
+    background-color: transparent;
+    text-color: @fg;
+}
+window {
+    location: south west;
+    anchor: south west;
+    x-offset: 6px;
+    y-offset: -6px;
+    width: 290px;
+    background-color: @bg;
+    border: 1px;
+    border-color: @border-c;
+    border-radius: 8px;
+    padding: 4px;
+}
+mainbox { children: [ message, listview ]; spacing: 2px; }
+message { padding: 4px 14px; }
+textbox { text-color: #a8a8a8; }
+listview { lines: 20; fixed-height: false; dynamic: true; scrollbar: false; spacing: 0; }
+element { padding: 5px 14px; border-radius: 4px; }
+element normal.normal, element alternate.normal { background-color: transparent; }
+element selected.normal { background-color: @sel; text-color: #ffffff; }
+element-text { text-color: inherit; background-color: transparent; }
+element-icon { enabled: false; }
