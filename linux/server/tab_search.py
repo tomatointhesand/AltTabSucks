@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ranking for the tab search popup (Ctrl+Alt+Shift+A by default): given what the browser extensions
+Ranking for the tab search popup (Alt+A by default): given what the browser extensions
 have reported, which results to show for a query. Pure functions, no I/O — alttabsucks_server.py's
 GET /tab-search gathers the data and calls search().
 

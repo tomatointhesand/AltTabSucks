@@ -1,6 +1,6 @@
 ; tab-search.ahk - drives the tab search popup (lib/tab-search.ahk) for tests/windows/e2e.ps1, like a
 ; person would. Args: results file, then steps, run in order:
-;   open           press Ctrl+Alt+Shift+A and wait for the popup
+;   open           press Alt+A and wait for the popup
 ;   type:<text>    set the search box's text (fires the same change event as typing)
 ;   key:<keys>     press keys (Send syntax) while the popup is in front, e.g. key:{Down}, key:^w
 ;   read           log the list's rows ("row=<title>`t<address>")
@@ -26,7 +26,7 @@ for step in A_Args {
     arg := colon ? SubStr(step, colon + 1) : ""
     switch name {
         case "open":
-            SendEvent("^!+a")
+            SendEvent("!a")
             if !WinWait(popup, , 10) {
                 Log("error=popup didn't open")
                 break

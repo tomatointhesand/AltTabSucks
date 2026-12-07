@@ -223,11 +223,11 @@ Assert-Equal @($f.Dropped | ForEach-Object key) @('Ctrl+Alt+Shift+Q') "  ...repo
 
 # ---- tab search binding ------------------------------------------------------------------------
 
-$ts = Read-AppHotkeys (Lines @('^!+a:: ShowTabSearch()  ; Search browser tabs'))
-Assert-Equal @($ts.Bindings | ForEach-Object { "$($_.type) $($_.key) $($_.title)" }) @('tabSearch Ctrl+Alt+Shift+A Search browser tabs') "ShowTabSearch() reads as a tabSearch binding"
-$tw = Write-AppHotkeys "" @([PSCustomObject]@{ type = 'tabSearch'; title = 'Search browser tabs'; key = 'Ctrl+Alt+Shift+A'; enabled = $true })
-Assert-Equal ($tw.Text.Trim()) '^!+a:: ShowTabSearch()  ; Search browser tabs' "  ...and is written as one"
-Assert-Equal @((Read-AppHotkeys (Lines @('^!+a:: ShowTabSearch("x")'))).Bindings).Count 0 "  ...only without arguments"
+$ts = Read-AppHotkeys (Lines @('!a:: ShowTabSearch()  ; Search browser tabs'))
+Assert-Equal @($ts.Bindings | ForEach-Object { "$($_.type) $($_.key) $($_.title)" }) @('tabSearch Alt+A Search browser tabs') "ShowTabSearch() reads as a tabSearch binding"
+$tw = Write-AppHotkeys "" @([PSCustomObject]@{ type = 'tabSearch'; title = 'Search browser tabs'; key = 'Alt+A'; enabled = $true })
+Assert-Equal ($tw.Text.Trim()) '!a:: ShowTabSearch()  ; Search browser tabs' "  ...and is written as one"
+Assert-Equal @((Read-AppHotkeys (Lines @('!a:: ShowTabSearch("x")'))).Bindings).Count 0 "  ...only without arguments"
 
 # ---- folders -------------------------------------------------------------------------------------
 
@@ -264,13 +264,13 @@ Assert-Equal @((Read-AppHotkeys $u.Text).Bindings | ForEach-Object title) @('You
 Assert-Equal (Format-StarterNotice $u) "New hotkey: Split tab (Alt+X)." "  ...and the notice names it"
 Assert-Equal (Add-StarterHotkeys $u.Text $tpl 'Default' $dl).Count 0 "  ...once"
 
-$tplSearch = '{ "bindings": [ { "id": "tabSearch", "upgrade": true, "type": "tabSearch", "title": "Search browser tabs", "key": "Ctrl+Alt+Shift+A" } ] }'
-$t = Add-StarterHotkeys (Lines @('^!+y:: FocusTab("Default", ["youtube.com"], "https://youtube.com")  ; YouTube', '^!+a:: Send("a")')) $tplSearch 'Default'
+$tplSearch = '{ "bindings": [ { "id": "tabSearch", "upgrade": true, "type": "tabSearch", "title": "Search browser tabs", "key": "Alt+A" } ] }'
+$t = Add-StarterHotkeys (Lines @('^!+y:: FocusTab("Default", ["youtube.com"], "https://youtube.com")  ; YouTube', '!a:: Send("a")')) $tplSearch 'Default'
 $ts = @((Read-AppHotkeys $t.Text).Bindings | Where-Object type -eq 'tabSearch')
-Assert-Equal @($ts.Count, $ts[0].enabled, $ts[0].key) @(1, $false, 'Ctrl+Alt+Shift+A') "a starter hotkey whose key is taken is added switched off"
-Assert-Equal ($t.Text.Contains("`n^!+a:: Send(`"a`")")) $true "  ...leaving the hotkey that has the key alone"
-Assert-Equal (Format-StarterNotice $t) "New: Search browser tabs. Ctrl+Alt+Shift+A is already used by a hand-written hotkey (^!+a:: Send(`"a`")), so it was added switched off - give it a key on the Hotkeys page." "  ...and the notice says why"
-$t2 = Add-StarterHotkeys (Lines @('^!+a:: FocusTab("Default", ["a.com"], "https://a.com")  ; A site')) $tplSearch 'Default'
+Assert-Equal @($ts.Count, $ts[0].enabled, $ts[0].key) @(1, $false, 'Alt+A') "a starter hotkey whose key is taken is added switched off"
+Assert-Equal ($t.Text.Contains("`n!a:: Send(`"a`")")) $true "  ...leaving the hotkey that has the key alone"
+Assert-Equal (Format-StarterNotice $t) "New: Search browser tabs. Alt+A is already used by a hand-written hotkey (!a:: Send(`"a`")), so it was added switched off - give it a key on the Hotkeys page." "  ...and the notice says why"
+$t2 = Add-StarterHotkeys (Lines @('!a:: FocusTab("Default", ["a.com"], "https://a.com")  ; A site')) $tplSearch 'Default'
 Assert-Equal @($t2.SwitchedOff | ForEach-Object takenBy) @("'A site'") "  ...or by a binding, named by its title"
 
 $has = Lines @('^!+s:: SplitFocusedTab()  ; My split')

@@ -237,11 +237,11 @@ class AdminMenuBindingTestCase(unittest.TestCase):
 
 class TabSearchBindingTestCase(unittest.TestCase):
     def test_generates_and_parses_back(self):
-        b = {"type": "tabSearch", "title": "Search tabs", "key": "Ctrl+Alt+Shift+A", "enabled": True}
+        b = {"type": "tabSearch", "title": "Search tabs", "key": "Alt+A", "enabled": True}
         js = generate_binding_js(b, "brave-browser")
         self.assertIn('showTabSearch("brave-browser");', js)
         (parsed,) = parse_hotkeys_js(js)["bindings"]
-        self.assertEqual((parsed["type"], parsed["key"], parsed["resourceClass"]), ("tabSearch", "Ctrl+Alt+Shift+A", "brave-browser"))
+        self.assertEqual((parsed["type"], parsed["key"], parsed["resourceClass"]), ("tabSearch", "Alt+A", "brave-browser"))
 
     def test_needs_a_browser(self):
         with self.assertRaises(ValueError):
@@ -426,7 +426,7 @@ class FolderTestCase(unittest.TestCase):
 
 
 class StarterHotkeysTestCase(unittest.TestCase):
-    SEARCH = {"id": "tabSearch", "upgrade": True, "type": "tabSearch", "title": "Search browser tabs", "key": "Ctrl+Alt+Shift+A"}
+    SEARCH = {"id": "tabSearch", "upgrade": True, "type": "tabSearch", "title": "Search browser tabs", "key": "Alt+A"}
     SPLIT = {"id": "splitTab", "upgrade": True, "type": "splitTab", "title": "Split browser tab", "key": "Alt+X", "profileName": "Personal"}
     KATE = _stmt("Kate", "Alt+K", 'manageAppWindows("kate", "cycle");')
 
@@ -439,7 +439,7 @@ class StarterHotkeysTestCase(unittest.TestCase):
                          [("Kate", True), ("Search browser tabs", True), ("Split browser tab", True)])
         self.assertIn(STARTER_MARKER + "tabSearch splitTab - ", r["text"])
         self.assertEqual(format_starter_notice(r),
-                         "New hotkey: Search browser tabs (Ctrl+Alt+Shift+A). New hotkey: Split browser tab (Alt+X).")
+                         "New hotkey: Search browser tabs (Alt+A). New hotkey: Split browser tab (Alt+X).")
         again = self.add(r["text"])
         self.assertEqual((again["text"], again["added"]), (r["text"], []))
 
@@ -448,11 +448,11 @@ class StarterHotkeysTestCase(unittest.TestCase):
         self.assertEqual(parse_hotkeys_js(r["text"])["bindings"], [])
 
     def test_taken_key_is_added_switched_off(self):
-        gmail = _stmt("gmail", "Ctrl+Alt+Shift+A", 'focusTab("brave-browser", "P", ["mail.google.com"], "https://mail.google.com");')
+        gmail = _stmt("gmail", "Alt+A", 'focusTab("brave-browser", "P", ["mail.google.com"], "https://mail.google.com");')
         r = self.add(HEADER + "\n" + gmail + "\n", [self.SEARCH])
         search = [b for b in parse_hotkeys_js(r["text"])["bindings"] if b["type"] == "tabSearch"]
         self.assertEqual([b["enabled"] for b in search], [False])
-        self.assertEqual(format_starter_notice(r), "New: Search browser tabs. Ctrl+Alt+Shift+A is already used by 'gmail', "
+        self.assertEqual(format_starter_notice(r), "New: Search browser tabs. Alt+A is already used by 'gmail', "
                                                    "so it was added switched off - give it a key on the Hotkeys page.")
 
     def test_same_hotkey_under_another_key_is_not_added_again(self):

@@ -4,7 +4,7 @@
     { "id": "terminal", "type": "windowCycle", "title": "Terminal", "key": "Ctrl+Alt+Shift+Return", "resourceClass": "org.kde.konsole", "launchArgv": ["konsole"], "ifInstalled": "konsole" },
 
     { "id": "browserWindows", "type": "profileCycle", "title": "Browser windows", "key": "Ctrl+Alt+Shift+B", "profileName": "__all__", "launchProfileName": "__PROFILE__" },
-    { "id": "tabSearch", "upgrade": true, "type": "tabSearch", "title": "Search browser tabs", "key": "Ctrl+Alt+Shift+A" },
+    { "id": "tabSearch", "upgrade": true, "type": "tabSearch", "title": "Search browser tabs", "key": "Alt+A" },
 
     { "id": "hotkeyConfig", "upgrade": true, "type": "tabFocus", "title": "Hotkey config", "key": "Ctrl+Alt+/", "profileName": "__PROFILE__", "urlPatterns": ["localhost:9876/hotkeys-ui"], "openUrl": "http://localhost:9876/hotkeys-ui" },
     { "id": "gmail", "type": "tabFocus", "title": "Gmail", "key": "Ctrl+Alt+Shift+G", "profileName": "__PROFILE__", "urlPatterns": ["mail.google.com"], "openUrl": "https://mail.google.com" },

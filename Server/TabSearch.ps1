@@ -1,4 +1,4 @@
-# TabSearch.ps1 - the Windows side of the tab search popup (Ctrl+Alt+Shift+A; lib/tab-search.ahk).
+# TabSearch.ps1 - the Windows side of the tab search popup (Alt+A; lib/tab-search.ahk).
 # Windows counterpart of linux/server/tab_search.py + tab_search_state.py + favicon_store.py, in C#
 # (Add-Type) so ranking thousands of bookmarks per keystroke takes milliseconds, not the hundreds a
 # PowerShell loop does. Same rules as Linux, modeled on the Quick Tabs extension:

@@ -1,4 +1,4 @@
-; tab-search.ahk - the tab search popup (tabSearch hotkeys, Ctrl+Alt+Shift+A in the starter set):
+; tab-search.ahk - the tab search popup (tabSearch hotkeys, Alt+A in the starter set):
 ; open browser tabs (most recently used first), recently closed tabs and bookmarks, typeahead,
 ; across every browser profile. Windows side of the Linux popup in linux/toast/alttabsucks_toast.py.
 ;

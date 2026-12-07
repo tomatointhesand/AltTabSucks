@@ -90,7 +90,7 @@ notification:
 | `Ctrl+Alt+Shift+N` | Kate: show/hide (only if Kate is installed) |
 | `Ctrl+Alt+Shift+Enter` | Konsole: cycle windows, or open it (only if Konsole is installed) |
 | `Ctrl+Alt+Shift+B` | Cycle through all browser windows |
-| `Ctrl+Alt+Shift+A` | Search browser tabs |
+| `Alt+A` | Search browser tabs |
 | `Ctrl+Alt+/` | This Hotkeys page |
 | `Ctrl+Alt+Shift+G` / `C` / `Y` / `M` | Gmail / Google Calendar / YouTube / Google Maps tab |
 | `Alt+X` / `Alt+Z` | Split the current tab into its own window / merge it back |
@@ -148,7 +148,7 @@ would never fire. Letters keep their Shift: Ctrl+Alt+Shift+A works as written.
 
 ---
 
-### 4. Tab search (Ctrl+Alt+Shift+A)
+### 4. Tab search (Alt+A)
 
 A typeahead popup over all your open browser tabs, in every profile, modeled on the Quick Tabs
 extension. It lists **open tabs** (most recently used first; a tab counts as used after you stay

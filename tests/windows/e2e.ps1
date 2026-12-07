@@ -187,12 +187,12 @@ try {
     # call then offers it.
     Start-Sleep -Seconds 2
     $before = Get-Content $AppHk -Raw
-    $upd = $before -replace '(?m)^\^!\+a:: ShowTabSearch\(\)[^\r\n]*', '^!+a:: Send("e2e")' -replace '(starter hotkeys: [^\r\n]*?)tabSearch ', '$1'
+    $upd = $before -replace '(?m)^!a:: ShowTabSearch\(\)[^\r\n]*', '!a:: Send("e2e")' -replace '(starter hotkeys: [^\r\n]*?)tabSearch ', '$1'
     Check ($upd -cne $before -and $upd -notmatch 'starter hotkeys: [^\r\n]*tabSearch') "(set up: tab search's key taken by a hand-written hotkey)"
     [IO.File]::WriteAllText($AppHk, $upd)
-    Check (Wait-Until { (Get-Content $AppHk -Raw) -match '(?m)^; \[disabled\] \^!\+a:: ShowTabSearch\(\)' } 30) "after an update, AltTabSucks adds a new starter hotkey whose key is taken switched off"
+    Check (Wait-Until { (Get-Content $AppHk -Raw) -match '(?m)^; \[disabled\] !a:: ShowTabSearch\(\)' } 30) "after an update, AltTabSucks adds a new starter hotkey whose key is taken switched off"
     $text = Get-Content $AppHk -Raw
-    Check ($text.Contains('^!+a:: Send("e2e")') -and $text -match 'starter hotkeys: [^\r\n]*tabSearch') "  ...leaving the hotkey on its key alone, and remembering it"
+    Check ($text.Contains('!a:: Send("e2e")') -and $text -match 'starter hotkeys: [^\r\n]*tabSearch') "  ...leaving the hotkey on its key alone, and remembering it"
     $st = Invoke-API POST "/init-hotkeys" @{ profile = "Default" }
     Check ($st.Status -eq 200 -and "$($st.Json.notice)" -eq "" -and (Get-Content $AppHk -Raw) -ceq $text) "  ...once" "HTTP $($st.Status): $($st.Json | ConvertTo-Json -Compress)"
     Check (Wait-Until { ($p = Get-AltTabSucks) -and $p.CreationDate -ge (Get-Item $AppHk).LastWriteTime.AddSeconds(-1) } 15) "  ...and reloads with it"
@@ -317,7 +317,7 @@ try {
     Check (Wait-Until { @(Get-EdgeWindows).Count -eq 1 } 10) "Alt+Z merges the split tab back" "$(@(Get-EdgeWindows).Count) windows"
     Check ((Get-TabCount) -eq $tabsBefore) "  ...with every tab kept" "$tabsBefore before, $(Get-TabCount) after"
 
-    # ---- tab search popup (Ctrl+Alt+Shift+A, from the starter set) ------------------------------
+    # ---- tab search popup (Alt+A, from the starter set) ------------------------------------------
     # Driven by tab-search.ahk: open the popup, type, press keys, read its list.
     function Drive-TabSearch([string[]]$steps) {
         $o = Join-Path $Work "tab-search.txt"
@@ -337,7 +337,7 @@ try {
     Wait-Until { (Get-ActiveTabUrl) -match "hotkeys-ui" } 10 | Out-Null
     $d = Drive-TabSearch @("open", "read", "key:{Esc}")
     $urls = @($d.Rows | ForEach-Object { ($_ -split "`t")[-1] })
-    Check ($d.Popup[0] -eq "open" -and $d.Rows.Count -ge 2) "Ctrl+Alt+Shift+A opens the tab search popup, listing open tabs" "$($d.Errors) rows: $($d.Rows -join ' | ')"
+    Check ($d.Popup[0] -eq "open" -and $d.Rows.Count -ge 2) "Alt+A opens the tab search popup, listing open tabs" "$($d.Errors) rows: $($d.Rows -join ' | ')"
     Check (-not ($urls -match "hotkeys-ui")) "  ...without the tab you're on" ($urls -join " | ")
     Check ($d.Popup[-1] -eq "closed") "  ...and Esc closes it"
 
