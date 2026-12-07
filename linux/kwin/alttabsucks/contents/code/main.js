@@ -729,9 +729,13 @@ function adminMenu() {
 
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
-    // Always on the primary monitor, wherever the focused window is: workspace.screens is in
-    // Plasma's output priority order (Display Configuration's "Primary"), so the first is it.
-    var primary = workspace.screens.length ? workspace.screens[0] : workspace.activeScreen;
+    // Always on the primary monitor, wherever the focused window is: screenOrder lists the outputs
+    // in priority order (KWin sorts them by backend output priority, so Display Configuration's
+    // "Primary" is first, and the list re-sorts when that changes), while screens is in
+    // enumeration order — its first entry is not necessarily the primary.
+    var order = workspace.screenOrder;
+    var primary = (order && order.length) ? order[0]
+        : (workspace.screens.length ? workspace.screens[0] : workspace.activeScreen);
     var geo = primary.geometry;
     // The browser window in front, if any: its caption names the tab you're on, which the popup
     // leaves out (the popup takes keyboard focus, so the extension can't be relied on for this).
