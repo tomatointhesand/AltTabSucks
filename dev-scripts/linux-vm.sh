@@ -94,7 +94,8 @@ case "${1:-}" in
     reboot)
         # Wait for a new boot ID rather than for SSH to drop: this VM reboots fast enough that
         # polling caught SSH down too rarely, and the loop sat out its whole timeout every run.
-        boot_id() { ssh_vm "cat /proc/sys/kernel/random/boot_id" 2>/dev/null; }
+        # (|| true: no answer while it's down is expected, and set -e would end the script there)
+        boot_id() { ssh_vm "cat /proc/sys/kernel/random/boot_id" 2>/dev/null || true; }
         # reboot --keys K...: restart through the desktop instead (e.g. the admin menu's Meta+X, U,
         # R); if that hasn't rebooted within a minute, systemctl does, and this exits 1.
         old="$(boot_id)" via_keys=ok
