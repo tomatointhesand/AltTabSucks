@@ -220,6 +220,77 @@ print(dict(left=d['pos'][0], top=d['pos'][1], width=d['outer'][0], height=d['out
     check "  ...and it opens at the size it was left at" test "$(ts_shown listw)x$(ts_shown listh)" = "$((LW + 100))x$LH"
     vm 'pkill -f "tab-search-harnes[s]"; rm -f ~/.config/alttabsucks/tab-search-size.json; true'
 
+    # ---- the Hotkeys page: export / import (shared/hotkeys-ui.html) -------------------------------
+    # A second Chromium (throwaway profile, remote debugging) on the page, driven through
+    # tests/linux/cdp.py: the scripts go to the VM on stdin, so no quoting through SSH.
+    desk '(chromium --no-first-run --no-default-browser-check --password-store=basic --remote-debugging-port=9223 --user-data-dir=/tmp/e2e-cdp http://localhost:9876/hotkeys-ui >/dev/null 2>&1 &)'
+    page() {  # page <<'JS' ... JS: evaluates the script in the Hotkeys page, prints the result (JSON)
+        vm 'cat > /tmp/e2e-page.js'
+        vm 'python3 ~/alttabsucks/tests/linux/cdp.py 9223 http://localhost:9876/hotkeys-ui "$(cat /tmp/e2e-page.js)"'
+    }
+    wait_for 30 eval "page <<< 'document.getElementById(\"status\").textContent' | grep -q Loaded"
+    page > "$SHOTS/import-export.json" <<'JS'
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const status = () => document.getElementById("status").textContent;
+  const out = { before: bindings.length, profiles };
+  // Export: the checklist with one hotkey unticked, the download caught.
+  document.getElementById("exportToggle").click();
+  await sleep(200);
+  const checks = [...document.querySelectorAll("#exportList input[type=checkbox]")];
+  out.listed = checks.length;
+  checks[0].click();
+  let file = null;
+  downloadText = (name, text) => { file = { name, text }; };
+  document.getElementById("exportDownload").click();
+  const exported = JSON.parse(file.text);
+  out.fileName = file.name;
+  out.exported = { format: exported.format, platform: exported.platform, count: exported.bindings.length,
+                   internals: exported.bindings.filter((b) => "slot" in b || ("resourceClass" in b && b.type === "tabFocus")).length };
+  // Import: a new hotkey with a profile that isn't here, one on the Gmail key, one already here,
+  // one of a kind that doesn't exist; picked through the file input, as a person would.
+  const gmail = bindings.find((b) => b.title === "Gmail");
+  const doc = { format: "alttabsucks-hotkeys", version: 1, platform: "linux", bindings: [
+    { type: "tabFocus", title: "Imported tab", key: "Ctrl+Alt+Shift+F11", profileName: "No such profile",
+      urlPatterns: ["example.com"], openUrl: "https://example.com", enabled: true },
+    { type: "tabSearch", title: "Imported search", key: gmail.key, enabled: true },
+    exported.bindings[0],
+    { type: "bogus", title: "Nope", key: "F1" },
+  ] };
+  const input = document.getElementById("importFile");
+  const dt = new DataTransfer();
+  dt.items.add(new File([JSON.stringify(doc)], "shared.json", { type: "application/json" }));
+  input.files = dt.files;
+  input.dispatchEvent(new Event("change"));
+  await sleep(500);
+  out.importStatus = status();
+  const imported = bindings.find((b) => b.title === "Imported tab");
+  out.importedProfile = imported && imported.profileName;
+  out.gmailGone = !bindings.some((b) => b.title === "Gmail");
+  out.searchAdded = bindings.some((b) => b.title === "Imported search");
+  // The other OS's file is refused, and leaves the page alone.
+  const n = bindings.length;
+  importText(JSON.stringify({ ...doc, platform: "windows" }), "windows.json");
+  out.windowsStatus = status();
+  out.unchanged = bindings.length === n;
+  // Saved like any edit.
+  document.getElementById("save").click();
+  for (let i = 0; i < 40 && !/^Saved/.test(status()); i++) await sleep(250);
+  out.saveStatus = status();
+  return out;
+})()
+JS
+    ie() { python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {}, {'d': d}))" "$SHOTS/import-export.json" "$1"; }
+    check "the Hotkeys page exports the hotkeys ticked in its list" test "$(ie "d['listed'] == d['before'] and d['exported']['count'] == d['before'] - 1 and d['exported']['format'] == 'alttabsucks-hotkeys' and d['exported']['platform'] == 'linux'")" = True
+    check "  ...without this file's or this machine's details" test "$(ie "d['exported']['internals'] == 0 and d['fileName'].startswith('alttabsucks-hotkeys-linux-')")" = True
+    check "importing a file adds its hotkeys" test "$(ie "d['importedProfile'] == d['profiles'][0] and d['searchAdded']")" = True
+    check "  ...one on a key already used replaces that one" test "$(ie "d['gmailGone'] and 'replaces your \"Gmail\"' in d['importStatus']")" = True
+    check "  ...one already here, or of an unknown kind, is skipped" test "$(ie "'you already have it' in d['importStatus'] and 'not a kind of hotkey' in d['importStatus']")" = True
+    check "  ...a profile that isn't here becomes the first one" test "$(ie "'No such profile' in d['importStatus']")" = True
+    check "  ...a file from Windows is refused" test "$(ie "'only be imported there' in d['windowsStatus'] and d['unchanged']")" = True
+    check "  ...and Save writes the imported hotkeys to hotkeys.js" eval "ie \"d['saveStatus']\" | grep -q '^Saved' && vm \"grep -q 'Imported tab' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js\""
+    vm "pkill -f 'user-data-dir=/tmp/e2[e]-cdp'; true"
+
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"
     desk '(python3 ~/alttabsucks/linux/startup/startup_manager.py --run >/dev/null 2>&1 &)'

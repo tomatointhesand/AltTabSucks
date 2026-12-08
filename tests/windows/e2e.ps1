@@ -493,6 +493,63 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     Wait-Status "^Saved" | Out-Null
     Check ((Get-Content $AppHk -Raw) -notmatch "Broken in the file") "  ...and the next save removes it"
 
+    # Export (the checklist, one hotkey unticked, the download caught) and import (through the file
+    # input: a new hotkey with a profile that isn't here, one on a key in use, one already here, one
+    # of an unknown kind), a file from Linux refused, then saved like any edit.
+    Start-Sleep -Seconds 2
+    $ie = Page @'
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = { before: bindings.length, first: profiles[0] };
+  document.getElementById("exportToggle").click();
+  await sleep(200);
+  const checks = [...document.querySelectorAll("#exportList input[type=checkbox]")];
+  out.listed = checks.length;
+  checks[0].click();
+  let file = null;
+  downloadText = (name, text) => { file = { name, text }; };
+  document.getElementById("exportDownload").click();
+  const exported = JSON.parse(file.text);
+  out.fileName = file.name; out.format = exported.format; out.platform = exported.platform;
+  out.count = exported.bindings.length;
+  out.internals = exported.bindings.filter((b) => "slot" in b || "src" in b).length;
+  const taken = bindings.find((b) => b.enabled !== false && b.type === "tabFocus");
+  out.takenTitle = taken.title;
+  const doc = { format: "alttabsucks-hotkeys", version: 1, platform: "windows", bindings: [
+    { type: "tabFocus", title: "Imported tab", key: "Ctrl+Alt+Shift+F11", profileName: "No such profile",
+      urlPatterns: ["example.com"], openUrl: "https://example.com", enabled: true },
+    { type: "tabSearch", title: "Imported search", key: taken.key, enabled: true },
+    exported.bindings[0],
+    { type: "bogus", title: "Nope", key: "F1" },
+  ] };
+  const input = document.getElementById("importFile");
+  const dt = new DataTransfer();
+  dt.items.add(new File([JSON.stringify(doc)], "shared.json", { type: "application/json" }));
+  input.files = dt.files;
+  input.dispatchEvent(new Event("change"));
+  await sleep(500);
+  out.importStatus = document.getElementById("status").textContent;
+  const imported = bindings.find((b) => b.title === "Imported tab");
+  out.importedProfile = imported ? imported.profileName : null;
+  out.takenGone = !bindings.some((b) => b === taken);
+  const n = bindings.length;
+  importText(JSON.stringify({ ...doc, platform: "linux" }), "linux.json");
+  out.linuxStatus = document.getElementById("status").textContent;
+  out.unchanged = bindings.length === n;
+  return out;
+})()
+'@
+    $ieText = $ie | ConvertTo-Json -Compress
+    Check ($ie.listed -eq $ie.before -and $ie.count -eq $ie.before - 1 -and $ie.format -eq "alttabsucks-hotkeys" -and $ie.platform -eq "windows") "the Hotkeys page exports the hotkeys ticked in its list" $ieText
+    Check ($ie.internals -eq 0 -and $ie.fileName -like "alttabsucks-hotkeys-windows-*") "  ...without this file's details" $ieText
+    Check ($ie.importedProfile -eq $ie.first -and $ie.importStatus -match "No such profile") "importing a file adds its hotkeys, a missing profile becoming the first one" $ieText
+    Check ($ie.takenGone -and $ie.importStatus -match [regex]::Escape("replaces your `"$($ie.takenTitle)`"")) "  ...one on a key already used replaces that one" $ieText
+    Check ($ie.importStatus -match "you already have it" -and $ie.importStatus -match "not a kind of hotkey") "  ...one already here, or of an unknown kind, is skipped" $ieText
+    Check ($ie.linuxStatus -match "only be imported there" -and $ie.unchanged) "  ...a file from Linux is refused" $ieText
+    Save-Page
+    Wait-Status "^Saved" | Out-Null
+    Check ((Get-Content $AppHk -Raw) -match "; Imported tab") "  ...and Save writes the imported hotkeys to app-hotkeys.ahk" (Page 'statusEl().textContent')
+
     Start-Sleep -Seconds 2
     Add-Content $AppHk "; edited by hand while the page was open"
     Page 'type(inputs(row("Added on the page"))[0], "Renamed after a hand edit"); true' | Out-Null

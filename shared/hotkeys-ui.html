@@ -197,6 +197,12 @@
   .switch input:disabled { cursor: wait; }
   .switch input:disabled + .slider { opacity: 0.6; }
   .suggestion-item:hover, .suggestion-item.active { background: var(--accent); color: #fff; }
+  /* The export panel's checklist. */
+  .export-actions { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  .export-list { max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+  .export-group { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; margin: 8px 0 2px; }
+  .export-item { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 13px; cursor: pointer; }
+  .export-item .export-key { color: var(--text-dim); margin-left: auto; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -208,10 +214,27 @@
       <div class="sub" id="browserInfo"></div>
     </div>
     <div class="header-actions">
+      <button id="exportToggle" aria-expanded="false" aria-controls="exportPanel" title="Save some or all of these hotkeys to a file to give to someone">Export…</button>
+      <button id="importButton" title="Add the hotkeys from an exported file to this page (review them, then Save)">Import…</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
       <button id="settingsToggle" aria-expanded="false" aria-controls="settingsPanel" title="Settings for this computer">⚙ Settings</button>
       <a href="#" id="manageExtension" class="ext-link" title="Open the AltTabSucks extension in your browser's extension manager">Manage extension</a>
     </div>
   </div>
+
+  <!-- Export (the header's Export… button): pick hotkeys, download them as a file to share. -->
+  <section id="exportPanel" class="settings-panel" hidden>
+    <h2>Export hotkeys</h2>
+    <div class="setting-desc">Tick the hotkeys to put in the file. It holds what this page shows (unsaved changes
+      included): check the addresses, folders and commands before giving it to someone. It can be imported on
+      <span id="exportPlatform">this</span> only.</div>
+    <div class="export-actions">
+      <button id="exportAll">All</button> <button id="exportNone">None</button>
+      <span id="exportCount" class="setting-state"></span>
+    </div>
+    <div id="exportList" class="export-list"></div>
+    <div class="export-actions"><button id="exportDownload">Download</button></div>
+  </section>
 
   <!-- Settings for this OS (GET/POST /settings), opened by the header's Settings button. -->
   <section id="settingsPanel" class="settings-panel" hidden>
@@ -299,6 +322,7 @@ let runningResourceClasses = []; // [{resourceClass, resourceName}, ...] — see
                                   // /running-resource-classes; resourceName is search/display
                                   // trivia only, never the value a binding actually stores.
 let bindings = [];
+let currentPlatform = "linux"; // GET /hotkeys-config's platform (Linux' server doesn't send one)
 let fileHash = null;   // from GET /hotkeys-config, posted back so a save can't clobber a hand edit
 let sourceFile = "hotkeys.js";
 let draggedIndex = null; // set by a drag-handle's dragstart, read by another binding's drop
@@ -951,6 +975,7 @@ function renderAll() {
     const groupBindings = bindings.filter((b) => group.types.includes(b.type));
     container.appendChild(renderGroup(group, groupBindings));
   });
+  if (!exportPanel.hidden) renderExportList();  // rows added or removed: the checklist follows
 }
 
 
@@ -1008,6 +1033,7 @@ async function load(after) {
     bindings = configResult.bindings || [];
     fileHash = configResult.fileHash || null;
     sourceFile = configResult.sourceFile || sourceFile;
+    currentPlatform = configResult.platform || "linux";
     applyPlatform(configResult.platform);
     renderAll();
     // The single configured browser (config.py's CHROMIUM_RESOURCE_CLASS) every profileCycle/
@@ -1184,6 +1210,182 @@ document.getElementById("openStartupManager").addEventListener("click", async ()
   } catch (e) {
     setSettingsStatus("Couldn't open the startup manager: " + e.message, true);
   }
+});
+
+// ---- export / import (the header's Export… and Import… buttons) --------------------------------
+// A file of hotkeys to give to someone: {"format": "alttabsucks-hotkeys", "version": 1, "platform",
+// "exported", "bindings"}. Bindings are the page's own shape minus what belongs to this file or
+// machine: "slot"/"src" (their place in hotkeys.js / app-hotkeys.ahk) and, on browser hotkeys, the
+// configured browser's resourceClass (the importer's own browser applies). Importing adds them to
+// the page as unsaved rows: an imported hotkey whose key one of yours already uses replaces yours,
+// one you already have exactly is skipped, a browser profile you don't have becomes your first
+// one, and a file from the other OS is refused (app, folder and command hotkeys differ per OS).
+const EXPORT_FORMAT = "alttabsucks-hotkeys";
+const BROWSER_TYPES = new Set(["profileCycle", "tabFocus", "splitTab", "mergeTabs", "tabSearch"]);
+const PROFILE_FIELDS = ["profileName", "launchProfileName"];
+const PLATFORM_NAMES = { linux: "Linux", windows: "Windows" };
+
+function exportableBinding(b) {
+  const out = {};
+  for (const k of Object.keys(b)) {
+    if (k === "slot" || k === "src") continue;
+    if (k === "resourceClass" && BROWSER_TYPES.has(b.type)) continue;
+    out[k] = b[k];
+  }
+  return out;
+}
+
+function buildExport(list, platform) {
+  return { format: EXPORT_FORMAT, version: 1, platform, exported: new Date().toISOString(),
+           bindings: list.map(exportableBinding) };
+}
+
+// What a binding does, apart from its title and whether it's on: two that match are the same hotkey.
+function actionIdentity(b) {
+  const e = exportableBinding(b);
+  delete e.title; delete e.enabled;
+  e.key = keyIdentity(b.key);
+  return JSON.stringify(Object.keys(e).sort().map((k) => [k, e[k]]));
+}
+
+// The page's bindings after importing a parsed file: {bindings, report: [lines], error}.
+// Pure: tested through the page by tests/linux/e2e.sh and tests/windows/e2e.ps1.
+function planImport(file, current, platform, knownProfiles) {
+  if (!file || typeof file !== "object" || file.format !== EXPORT_FORMAT || !Array.isArray(file.bindings))
+    return { error: "That isn't an AltTabSucks hotkeys file (made with Export…)." };
+  if (file.version !== 1)
+    return { error: `That file is from a newer AltTabSucks (format version ${file.version}): update this one first.` };
+  if (file.platform !== platform)
+    return { error: `That file was exported on ${PLATFORM_NAMES[file.platform] || file.platform} and can only be ` +
+                    `imported there: app, folder and command hotkeys differ between ${PLATFORM_NAMES[file.platform] || file.platform} and ${PLATFORM_NAMES[platform] || platform}.` };
+  const result = current.slice();
+  const report = [];
+  let added = 0;
+  const name = (b) => `${b.key || "(no key)"} (${b.title || b.type})`;
+  for (const raw of file.bindings) {
+    if (!raw || typeof raw !== "object" || !GROUP_BY_TYPE[raw.type]) {
+      report.push(`Skipped ${raw && raw.key ? raw.key : "an entry"}: not a kind of hotkey this page has (${raw && raw.type}).`);
+      continue;
+    }
+    const b = exportableBinding(raw);
+    if (b.enabled === undefined) b.enabled = true;
+    for (const f of PROFILE_FIELDS) {
+      const p = b[f];
+      if (p && p !== "__all__" && knownProfiles.length && !knownProfiles.includes(p)) {
+        report.push(`${name(b)}: you don't have the browser profile "${p}", so it uses "${knownProfiles[0]}".`);
+        b[f] = knownProfiles[0];
+      }
+    }
+    const id = actionIdentity(b);
+    if (result.some((c) => actionIdentity(c) === id)) {
+      report.push(`Skipped ${name(b)}: you already have it.`);
+      continue;
+    }
+    if (b.enabled !== false && keyIdentity(b.key)) {
+      for (let i = result.length - 1; i >= 0; i--) {
+        const c = result[i];
+        if (c.enabled !== false && keyIdentity(c.key) === keyIdentity(b.key)) {
+          report.push(`${name(b)} replaces your "${c.title || c.type}" on that key.`);
+          result.splice(i, 1);
+        }
+      }
+    }
+    result.push(b);
+    added++;
+  }
+  return { bindings: result, added, report };
+}
+
+function importText(text, fileName) {
+  let file;
+  try { file = JSON.parse(text); } catch (e) { file = null; }
+  const plan = planImport(file, bindings, currentPlatform, profiles);
+  if (plan.error) { setStatus(`Not imported (${fileName}): ${plan.error}`, true); return plan; }
+  bindings = plan.bindings;
+  renderAll();
+  setStatus(`Imported ${plan.added} hotkey(s) from ${fileName}: review them, then Save (nothing is saved yet).` +
+            (plan.report.length ? "\n" + plan.report.join("\n") : ""), plan.report.some((l) => l.includes("replaces")));
+  return plan;
+}
+
+const importFile = document.getElementById("importFile");
+document.getElementById("importButton").addEventListener("click", () => { importFile.value = ""; importFile.click(); });
+importFile.addEventListener("change", async () => {
+  const f = importFile.files && importFile.files[0];
+  if (f) importText(await f.text(), f.name);
+});
+
+// Export: a checklist of the page's hotkeys (all ticked), then Download.
+const exportPanel = document.getElementById("exportPanel");
+const exportToggle = document.getElementById("exportToggle");
+
+// Unticked hotkeys, by binding (not position: rows can be added or removed while the panel is open).
+let exportUnticked = new WeakSet();
+const exportBindingOf = new WeakMap();  // checkbox -> its binding
+
+function exportChecks() { return [...document.querySelectorAll("#exportList input[type=checkbox]")]; }
+
+function updateExportCount() {
+  const checks = exportChecks();
+  const n = checks.filter((c) => c.checked).length;
+  document.getElementById("exportCount").textContent = `${n} of ${checks.length} hotkey(s)`;
+  document.getElementById("exportDownload").disabled = n === 0;
+}
+
+function renderExportList() {
+  const list = document.getElementById("exportList");
+  list.innerHTML = "";
+  GROUPS.forEach((group) => {
+    const members = bindings.filter((b) => group.types.includes(b.type));
+    if (!members.length) return;
+    list.appendChild(el("div", { class: "export-group" }, [group.title]));
+    for (const b of members) {
+      const check = el("input", { type: "checkbox" });
+      check.checked = !exportUnticked.has(b);
+      exportBindingOf.set(check, b);
+      check.addEventListener("change", () => {
+        if (check.checked) exportUnticked.delete(b); else exportUnticked.add(b);
+        updateExportCount();
+      });
+      list.appendChild(el("label", { class: "export-item" },
+        [check, el("span", {}, [b.title || "(untitled)"]), el("span", { class: "export-key" }, [b.key || ""])]));
+    }
+  });
+  document.getElementById("exportPlatform").textContent = PLATFORM_NAMES[currentPlatform] || currentPlatform;
+  updateExportCount();
+}
+
+exportToggle.addEventListener("click", () => {
+  const open = exportPanel.hidden;
+  exportPanel.hidden = !open;
+  exportToggle.setAttribute("aria-expanded", String(open));
+  if (open) renderExportList();
+});
+function tickAll(on) {
+  exportChecks().forEach((c) => {
+    c.checked = on;
+    if (on) exportUnticked.delete(exportBindingOf.get(c)); else exportUnticked.add(exportBindingOf.get(c));
+  });
+  updateExportCount();
+}
+document.getElementById("exportAll").addEventListener("click", () => tickAll(true));
+document.getElementById("exportNone").addEventListener("click", () => tickAll(false));
+
+function downloadText(fileName, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = el("a", { href: url, download: fileName });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById("exportDownload").addEventListener("click", () => {
+  const chosen = bindings.filter((b) => !exportUnticked.has(b));
+  const text = JSON.stringify(buildExport(chosen, currentPlatform), null, 2);
+  const day = new Date().toISOString().slice(0, 10);
+  downloadText(`alttabsucks-hotkeys-${currentPlatform}-${day}.json`, text);
+  setStatus(`Exported ${chosen.length} hotkey(s).`, false);
 });
 
 load();
