@@ -46,6 +46,8 @@ Binding "type" maps to one main.js function each:
                                   (linux/blackout/blackout.py).
   adminMenu                   -> adminMenu() — the Win+X-style admin menu (power, settings, terminal,
                                   ...; linux/adminmenu/admin_menu.py), or close it.
+  backgroundInput             -> backgroundInput() — background input's picker, or stop its routine
+                                  (linux/bginput/background_input.py).
   folder                      -> focusOrOpenFolder(path) — switches to the Dolphin window/tab
                                   showing the folder, or opens it. Port of lib/explorer.ahk's
                                   FocusOrOpenFolder; "~" is expanded by dbus_bridge.py.
@@ -231,6 +233,8 @@ def generate_binding_js(binding: dict, browser_resource_class: str = "") -> str:
         call = "blackout();"
     elif kind == "adminMenu":
         call = "adminMenu();"
+    elif kind == "backgroundInput":
+        call = "backgroundInput();"
     elif kind == "folder":
         path = (binding.get("path") or "").strip()
         if not path:
@@ -375,7 +379,7 @@ _ACTIONS = {
     # name: (min args, max args)
     "manageAppWindows": (2, 3), "cycleChromiumProfile": (2, 3), "focusTab": (4, 4),
     "runCommandWithToast": (2, 2), "splitFocusedTab": (2, 2), "mergeFocusedWindow": (2, 2),
-    "showTabSearch": (1, 1), "focusOrOpenFolder": (1, 1), "blackout": (0, 0),
+    "showTabSearch": (1, 1), "focusOrOpenFolder": (1, 1), "backgroundInput": (0, 0), "blackout": (0, 0),
     "adminMenu": (0, 0),
 }
 
@@ -416,6 +420,8 @@ def _binding_from_call(title, key, name, args):
         b.update(type="adminMenu")
     elif name == "focusOrOpenFolder":
         b.update(type="folder", path=s(0))
+    elif name == "backgroundInput":
+        b.update(type="backgroundInput")
     elif name == "runCommandWithToast":
         b.update(type="runCommand", argv=lst(1))
     else:

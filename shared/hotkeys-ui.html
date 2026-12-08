@@ -294,6 +294,9 @@ const GROUPS = [
   // Admin menu (linux/adminmenu): Windows' Win+X menu for Plasma. Linux only: applyPlatform takes
   // it out on Windows, which has the real one.
   { key: "adminMenu", title: "Admin menu (like Windows' Win+X)", types: ["adminMenu"], defaultType: "adminMenu" },
+  // Background input (linux/bginput): a key that opens its picker or stops the running routine.
+  // Linux only for now: applyPlatform takes it out on Windows.
+  { key: "backgroundInput", title: "Background input (keys to a window you're not in)", types: ["backgroundInput"], defaultType: "backgroundInput" },
   { key: "folder", title: "Open folder", types: ["folder"], defaultType: "folder" },
   { key: "runCommand", title: "Run command", types: ["runCommand"], defaultType: "runCommand" },
   // Utilities (Server/AppHotkeys.ps1's $UtilityActions): Windows only, applyPlatform takes them
@@ -809,10 +812,12 @@ TYPE_COLUMNS.splitTab = SPLIT_MERGE_COLUMNS;
 TYPE_COLUMNS.mergeTabs = SPLIT_MERGE_COLUMNS;
 // The tab search popup: just a key. It searches every profile, so no Profile column.
 TYPE_COLUMNS.tabSearch = SPLIT_MERGE_COLUMNS.slice(0, 2);
-TYPE_COLUMNS.adminMenu = SPLIT_MERGE_COLUMNS.slice(0, 2);
+// Background input: just a key.
+TYPE_COLUMNS.backgroundInput = SPLIT_MERGE_COLUMNS.slice(0, 2);
 // Switches to the file manager window/tab already showing the folder, or opens it.
 // Blackout: just a key.
 TYPE_COLUMNS.blackout = SPLIT_MERGE_COLUMNS.slice(0, 2);
+TYPE_COLUMNS.adminMenu = SPLIT_MERGE_COLUMNS.slice(0, 2);
 TYPE_COLUMNS.utility = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
   { label: "Action", extraClass: "fixed select-col", build: (b) => utilitySelect(b) },
 ]);
@@ -829,7 +834,7 @@ function applyPlatform(platform) {
     if (i >= 0) { GROUPS.splice(i, 1); delete GROUP_BY_TYPE.utility; }
     return;
   }
-  for (const key of ["blackout", "adminMenu"]) {
+  for (const key of ["backgroundInput", "blackout", "adminMenu"]) {
     const i = GROUPS.findIndex((g) => g.key === key);
     if (i >= 0) { GROUPS.splice(i, 1); delete GROUP_BY_TYPE[key]; }
   }

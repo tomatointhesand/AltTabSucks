@@ -47,6 +47,7 @@ run "Toast unit tests" unit toast
 run "Startup manager unit tests" unit startup
 run "Blackout unit tests" unit blackout
 run "Admin menu unit tests" unit adminmenu
+run "Background input unit tests" unit bginput
 if [ "$reset" = 1 ]; then
     run "End-to-end (tests/linux/e2e.sh)" bash "$HERE/../tests/linux/e2e.sh" main
     # The restart for the logon check goes through the admin menu: Meta+X, U (shut down or sign

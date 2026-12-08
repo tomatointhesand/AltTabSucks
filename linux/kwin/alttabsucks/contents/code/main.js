@@ -704,6 +704,12 @@ function adminMenu() {
     bridgeCall("ToggleAdminMenu", [JSON.stringify({ activeOutput: active })], function () {});
 }
 
+// backgroundInput bindings: background input's picker, or stop its running routine
+// (linux/bginput/background_input.py, started by the bridge).
+function backgroundInput() {
+    bridgeCall("ToggleBackgroundInput", [], function () {});
+}
+
 function showTabSearch(resourceClass) {
     var g = workspace.activeWindow ? workspace.activeWindow : null;
     var browserInFront = !!(g && g.resourceClass === resourceClass);
