@@ -77,6 +77,11 @@ ClickFirstRow(which) {
     ControlGetPos(&lx, &ly, &lw, &lh, "SysListView321", popup)
     x := which = "x" ? lx + lw - 24 - 18 : lx + 80  ; the ✕ column sits left of a scroll bar's room
     before := RowCount()
+    Log("rows-before=" before)
+    if before < 1 {
+        Log("error=no rows to click")
+        return
+    }
     CoordMode("Mouse", "Client")
     y := ly + 4
     while y < ly + 140 {

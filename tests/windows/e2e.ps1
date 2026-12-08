@@ -364,7 +364,10 @@ try {
     Check ($d.Rows.Count -ge 1) "the closed tab is offered under Recently closed" ($d.Rows -join " | ")
     Check (Wait-Until { (Get-AllTabUrls) -match "debugtabs" } 10) "  ...and Enter restores it" ((Get-AllTabUrls) -join " | ")
 
-    # The mouse: an open tab's ✕ closes it (and only it), a single click opens a result.
+    # The mouse: an open tab's ✕ closes it (and only it), a single click opens a result. Enter just
+    # left Edge on the restored tab, and the popup leaves out the tab you're on: move off it first.
+    Open-Tab "http://localhost:9876/hotkeys-ui"
+    Wait-Until { (Get-ActiveTabUrl) -match "hotkeys-ui" } 10 | Out-Null
     $d = Drive-TabSearch @("open", "type:debugtabs", "click:x", "read")
     Check ($d.Popup[-1] -eq "open" -and $d.Rows.Count -eq 0 -and -not $d.Errors) "a tab's ✕ in the popup closes it and keeps the popup open" "$($d.Errors) $($d.Popup -join ',') rows: $($d.Rows -join ' | ')"
     Check (Wait-Until { -not ((Get-AllTabUrls) -match "debugtabs") } 10) "  ...in Edge too" ((Get-AllTabUrls) -join " | ")
