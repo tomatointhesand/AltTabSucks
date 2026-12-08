@@ -34,22 +34,29 @@ for arg in "$@"; do
     esac
 done
 # The VM stays off when nothing is being tested: shut it down however the run ends.
-[ "$keep" = 1 ] || trap '"$VM" stop >/dev/null 2>&1 || true' EXIT
+# After a reset its disk is rolled back at the next one anyway, so it's just quit, not shut down.
+[ "$keep" = 1 ] || trap '"$VM" $([ "$reset" = 1 ] && echo discard || echo stop) >/dev/null 2>&1 || true' EXIT
 
-if [ "$reset" = 1 ]; then "$VM" reset; else "$VM" start; fi
+started=$SECONDS
+# timed <label> <command...>: runs it and says how long it took, to see where a run's time goes.
+timed() { local t0=$SECONDS rc=0; "${@:2}" || rc=$?; echo "[$1: $((SECONDS - t0))s]"; return $rc; }
+
+if [ "$reset" = 1 ]; then timed "VM reset" "$VM" reset; else timed "VM start" "$VM" start; fi
 # The guest's resolution follows the QEMU window on the host, which can come up small; some tests
 # (two Edge windows side by side) need a wide screen.
-"$VM" resolution >/dev/null
-"$VM" sync "$REPO_ROOT"
+timed "resolution" "$VM" resolution >/dev/null
+timed "sync" "$VM" sync "$REPO_ROOT"
 
 overall=0
 run() {  # run <label> <powershell command line in the VM>
     echo
     echo "=== $1 ==="
+    local t0=$SECONDS
     if ! "$VM" ssh "cd C:\\alttabsucks; $2; exit \$LASTEXITCODE"; then
         echo "-> $1: FAILED"
         overall=1
     fi
+    echo "[$1: $((SECONDS - t0))s]"
 }
 
 run "AHK tests" '& "C:\Program Files\Git\bin\bash.exe" dev-scripts/run-ahk-tests.sh 2>&1 | Select-String -NotMatch "^PASS"'
@@ -57,13 +64,14 @@ run "PowerShell tests (PowerShell 7)" 'Get-ChildItem tests\ps\test-*.ps1 | % { p
 if [ "$reset" = 1 ]; then
     run "End-to-end (tests/windows/e2e.ps1)" 'pwsh -NoProfile -ExecutionPolicy Bypass -File tests\windows\e2e.ps1'
     run "Logon, before the reboot (tests/windows/logon.ps1)" 'pwsh -NoProfile -ExecutionPolicy Bypass -File tests\windows\logon.ps1 -Phase prepare'
-    "$VM" reboot
-    "$VM" resolution >/dev/null
+    timed "reboot" "$VM" reboot
+    timed "resolution" "$VM" resolution >/dev/null
     run "Logon (tests/windows/logon.ps1)" 'pwsh -NoProfile -ExecutionPolicy Bypass -File tests\windows\logon.ps1 -Phase check'
 else
     echo; echo "=== End-to-end and logon: skipped (need a fresh VM; run without --no-reset) ==="
 fi
 
 echo
+echo "[total: $((SECONDS - started))s]"
 [ "$overall" = 0 ] && echo "All Windows suites passed." || echo "Some Windows suites FAILED."
 exit "$overall"

@@ -3,6 +3,7 @@
 ; a window to activate first (to press the hotkey "from outside" the browser).
 
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\append.ahk
 #NoTrayIcon
 
 out := A_Args[1]
@@ -12,7 +13,7 @@ try FileDelete(out)
 if A_Args.Length >= 3 {
     target := "ahk_exe " A_Args[3]
     if !WinWait(target, , 15) {
-        FileAppend("error=no window for " A_Args[3] "`n", out, "UTF-8-RAW")
+        AppendSafely("error=no window for " A_Args[3] "`n", out)
         ExitApp(1)
     }
     WinActivate(target)
@@ -22,9 +23,32 @@ before := WinExist("A") ? WinGetProcessName("A") : ""
 
 ; SendLevel 1: hotkeys ignore input from other AutoHotkey scripts sent at the default level 0.
 SendLevel(1)
-if keys != ""
+if keys != "" {
     SendEvent(keys)
-Sleep(2500)  ; FocusTab polls up to 1.5s for the browser to come forward
+    ; Until things settle: the front window (and its title, which a tab switch changes) and the
+    ; Edge windows' places unchanged for 600 ms. Not before 1.2 s (FocusTab brings the browser
+    ; forward first and switches the tab a moment later), not after 3 s.
+    start := A_TickCount, last := "", since := A_TickCount
+    loop {
+        Sleep(100)
+        now := _Scene()
+        if now != last
+            last := now, since := A_TickCount
+        else if A_TickCount - start >= 1200 && A_TickCount - since >= 600
+            break
+    } until A_TickCount - start >= 3000
+}
+
+_Scene() {
+    s := WinExist("A") "|" (WinExist("A") ? WinGetTitle("A") : "")
+    for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1 ahk_exe msedge.exe") {
+        try {
+            WinGetPos(&x, &y, &w, &h, hwnd)
+            s .= ";" hwnd ":" x "," y "," w "," h
+        }
+    }
+    return s
+}
 
 ; Also: the front window's handle, the screen width, and each visible Edge window's position, so
 ; the test can tell cycling (which window is in front) and split snapping (side by side) apart.
@@ -41,7 +65,7 @@ for hwnd in WinGetList("ahk_class AutoHotkeyGUI")
     if WinGetStyle(hwnd) & 0x10000000
         guis .= (guis ? " | " : "") RegExReplace(WinGetText(hwnd), "\s+", " ")
 DetectHiddenWindows(false)
-FileAppend("before=" before "`nactive=" (WinExist("A") ? WinGetProcessName("A") : "")
+AppendSafely("before=" before "`nactive=" (WinExist("A") ? WinGetProcessName("A") : "")
     . "`nhwnd=" WinExist("A") "`ntitle=" (WinExist("A") ? WinGetTitle("A") : "") "`nscreen=" A_ScreenWidth
-    . "`nedge=" edge "`nguis=" guis "`n", out, "UTF-8-RAW")
+    . "`nedge=" edge "`nguis=" guis "`n", out)
 ExitApp(0)

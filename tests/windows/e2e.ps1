@@ -125,7 +125,6 @@ try {
     # must have started after the starter hotkeys were written.
     Check (Wait-Until { ($p = Get-AltTabSucks) -and $p.CreationDate -ge (Get-Item $AppHk).LastWriteTime.AddSeconds(-1) } 15) "  ...and reloads to apply them" `
         "process started $((Get-AltTabSucks).CreationDate), file written $((Get-Item $AppHk).LastWriteTime)"
-    Start-Sleep -Seconds 3
     $ats = Get-AltTabSucks
 
     # ---- browser extension ------------------------------------------------------------------
@@ -170,11 +169,13 @@ try {
     }
 
     # ---- a broken hand edit doesn't reload --------------------------------------------------------
-    Start-Sleep -Seconds 2
+    # A moment for the reloaded script to finish loading the file: a broken one loaded by a
+    # half-started script would stop it with an error dialog, which isn't what this is about.
+    Start-Sleep -Seconds 1
     $ats = Get-AltTabSucks
     $good = Get-Content $AppHk -Raw
     [IO.File]::WriteAllText($AppHk, $good + "`r`n^!+F12:: MsgBox(`r`n")
-    Start-Sleep -Seconds 6
+    Start-Sleep -Seconds 4  # the watcher looks every second, then validates: a reload would be under way by now
     $now = Get-AltTabSucks
     Check ($now -and $now.ProcessId -eq $ats.ProcessId) "a broken app-hotkeys.ahk edit is not reloaded; the running script keeps going"
     Check (-not (Get-Process AutoHotkey64 -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match "AltTabSucks.ahk" -and $_.Id -ne $ats.ProcessId })) "  ...and no error dialog is left open"
@@ -195,8 +196,9 @@ try {
     # ---- a starter hotkey that comes with an update, on a key that's taken ----------------------
     # As if tab search were new: its line becomes a hand-written hotkey on the same key, and the
     # marker forgets it was offered. That edit reloads AltTabSucks, whose startup /init-hotkeys
-    # call then offers it.
-    Start-Sleep -Seconds 2
+    # call then offers it. (The fold-in above rewrote the file, so a reload may still be under
+    # way: AltTabSucks.ahk's watcher compares contents and checks a file written since it started,
+    # so whichever process sees this edit applies it.)
     $before = Get-Content $AppHk -Raw
     $upd = $before -replace '(?m)^!a:: ShowTabSearch\(\)[^\r\n]*', '!a:: Send("e2e")' -replace '(starter hotkeys: [^\r\n]*?)tabSearch ', '$1'
     Check ($upd -cne $before -and $upd -notmatch 'starter hotkeys: [^\r\n]*tabSearch') "(set up: tab search's key taken by a hand-written hotkey)"
@@ -207,12 +209,9 @@ try {
     $st = Invoke-API POST "/init-hotkeys" @{ profile = "Default" }
     Check ($st.Status -eq 200 -and "$($st.Json.notice)" -eq "" -and (Get-Content $AppHk -Raw) -ceq $text) "  ...once" "HTTP $($st.Status): $($st.Json | ConvertTo-Json -Compress)"
     Check (Wait-Until { ($p = Get-AltTabSucks) -and $p.CreationDate -ge (Get-Item $AppHk).LastWriteTime.AddSeconds(-1) } 15) "  ...and reloads with it"
-    Start-Sleep -Seconds 4
     $ats = Get-AltTabSucks
     [IO.File]::WriteAllText($AppHk, $before)
     Check (Wait-Until { ($p = Get-AltTabSucks) -and $p.ProcessId -ne $ats.ProcessId } 15) "(tab search's starter hotkey put back)"
-    # Let the reloaded script take its first look at the file: a save before that wouldn't reload it.
-    Start-Sleep -Seconds 4
 
     # ---- tab focus hotkeys (FocusTab through the extension in Edge) ---------------------------
     # Two bindings added through the API, on local pages so nothing depends on the internet:
@@ -237,6 +236,12 @@ try {
         "$((@($w.tabs) | Where-Object { $_.active } | Select-Object -First 1).url)"
     }
     function Open-Tab([string]$url) { Invoke-Api POST "/switchtab" @{ profile = "Profile 1"; openUrl = $url } | Out-Null }
+    function Press-Esc {  # closes the tab search popup (Esc, with AutoHotkey's popup in front)
+        $o = Join-Path $Work "esc.txt"
+        Remove-Item $o -ErrorAction SilentlyContinue
+        Start-OnDesktop $Ahk "`"$Here\press.ahk`" `"$o`" `"{Esc}`" `"AutoHotkey64.exe`"" | Out-Null
+        Wait-Until { (Get-Content $o -Raw) -match "active=" } 15 | Out-Null
+    }
     function Press([string]$keys, [string]$fromExe = "") {
         $o = Join-Path $Work "press.txt"
         Remove-Item $o -ErrorAction SilentlyContinue
@@ -359,8 +364,7 @@ try {
     $d = Drive-TabSearch @("open", "type:debugtabs", "key:^w", "read")
     Check ($d.Popup[-1] -eq "open" -and $d.Rows.Count -eq 0) "Ctrl+W removes the tab from the list and keeps the popup open" "$($d.Popup -join ',') rows: $($d.Rows -join ' | ')"
     Check (Wait-Until { -not ((Get-AllTabUrls) -match "debugtabs") } 10) "  ...and closes it in Edge" ((Get-AllTabUrls) -join " | ")
-    Start-OnDesktop $Ahk "`"$Here\press.ahk`" `"$Work\esc.txt`" `"{Esc}`" `"AutoHotkey64.exe`"" | Out-Null
-    Start-Sleep -Seconds 3
+    Press-Esc
 
     $d = Drive-TabSearch @("open", "type:debugtabs", "read", "key:{Enter}")
     Check ($d.Rows.Count -ge 1) "the closed tab is offered under Recently closed" ($d.Rows -join " | ")
@@ -373,8 +377,7 @@ try {
     $d = Drive-TabSearch @("open", "type:debugtabs", "click:x", "read")
     Check ($d.Popup[-1] -eq "open" -and $d.Rows.Count -eq 0 -and -not $d.Errors) "a tab's ✕ in the popup closes it and keeps the popup open" "$($d.Errors) $($d.Popup -join ',') rows: $($d.Rows -join ' | ')"
     Check (Wait-Until { -not ((Get-AllTabUrls) -match "debugtabs") } 10) "  ...in Edge too" ((Get-AllTabUrls) -join " | ")
-    Start-OnDesktop $Ahk "`"$Here\press.ahk`" `"$Work\esc.txt`" `"{Esc}`" `"AutoHotkey64.exe`"" | Out-Null
-    Start-Sleep -Seconds 3
+    Press-Esc
     $d = Drive-TabSearch @("open", "type:debugtabs", "click:title")
     Check ($d.Popup[-1] -eq "closed" -and -not $d.Errors) "a single click opens a result" "$($d.Errors) $($d.Popup -join ',')"
     Check (Wait-Until { (Get-AllTabUrls) -match "debugtabs" } 10) "  ...restoring that closed tab" ((Get-AllTabUrls) -join " | ")
@@ -464,27 +467,23 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     Check ((Get-Content $AppHk -Raw) -match "; Gmail \(renamed on the page\)") "  ...into app-hotkeys.ahk"
     Check ((Page 'statusEl().className') -notmatch "err") "  ...reported as a success"
 
-    Start-Sleep -Seconds 2
     Page 'row("Gmail (renamed on the page)").querySelector(".remove-btn").click(); true' | Out-Null
     Save-Page
     Wait-Status "^Saved" | Out-Null
     Check ((Get-Content $AppHk -Raw) -notmatch "Gmail \(renamed on the page\)") "removing a row (X) and saving deletes the line"
 
-    Start-Sleep -Seconds 2
     Page 'addTo("Run command"); const r = blankRow(); const [t, k, cmd] = inputs(r); type(t, "Added on the page"); k.focus(); k.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", ctrlKey: true, altKey: true, shiftKey: true, bubbles: true })); type(cmd, "notepad.exe"); k.value' | Out-Null
     Check ((Page 'inputs(row("Added on the page"))[1].value') -eq "Ctrl+Alt+Shift+F2") "the key recorder records Ctrl+Alt+Shift+F2" (Page 'inputs(row("Added on the page"))[1].value')
     Save-Page
     Wait-Status "^Saved" | Out-Null
     Check ((Get-Content $AppHk -Raw) -match '\^!\+F2:: Run\("notepad\.exe"\)\s+; Added on the page') "  ...and a new Run command row saves as a hotkey line" ((Get-Content $AppHk) -match "Added on the page" -join " | ")
 
-    Start-Sleep -Seconds 2
     Page 'addTo("Run command"); type(inputs(blankRow())[0], "Half filled in"); true' | Out-Null
     Save-Page
     Check (Wait-Status "Removed 1 invalid hotkey") "saving an incomplete row reports it as dropped" (Page 'statusEl().textContent')
     Check ((Page 'statusEl().textContent') -match "Half filled in" -and (Page 'statusEl().className') -match "err") "  ...by name, as a warning" (Page 'statusEl().textContent')
     Check (-not (Page 'Boolean(row("Half filled in"))')) "  ...and the page reloads without it"
 
-    Start-Sleep -Seconds 2
     Add-Content $AppHk '^!+F3:: FocusTab("Profile 1", [], "https://example.com")  ; Broken in the file'
     # The page has no Reload button (the browser's own refresh does the same); deferred so the
     # evaluation returns before the navigation tears the page's context down.
@@ -498,7 +497,6 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     # Export (the checklist, one hotkey unticked, the download caught) and import (through the file
     # input: a new hotkey with a profile that isn't here, one on a key in use, one already here, one
     # of an unknown kind), a file from Linux refused, then saved like any edit.
-    Start-Sleep -Seconds 2
     $ie = Page @'
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -552,7 +550,6 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     Wait-Status "^Saved" | Out-Null
     Check ((Get-Content $AppHk -Raw) -match "; Imported tab") "  ...and Save writes the imported hotkeys to app-hotkeys.ahk" (Page 'statusEl().textContent')
 
-    Start-Sleep -Seconds 2
     Add-Content $AppHk "; edited by hand while the page was open"
     Page 'type(inputs(row("Added on the page"))[0], "Renamed after a hand edit"); true' | Out-Null
     Save-Page
@@ -684,7 +681,7 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     $runs = @(Get-Content $SmHistory).Count
     Start-OnDesktop $Ahk "`"$Repo\StartupManager.ahk`" --run" | Out-Null
     Check (Wait-Until { @(Get-Content $SmHistory).Count -gt $runs } 20) "with stayOpen set, the run finishes"
-    Start-Sleep -Seconds 5
+    Start-Sleep -Seconds 4  # twice the 2 s auto-close
     Check ([bool](Get-StartupManager)) "  ...and the window stays open"
     Get-StartupManager | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
     Stop-Process -Name notepad -ErrorAction SilentlyContinue

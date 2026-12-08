@@ -309,9 +309,13 @@ switch ($Action) {
         Write-Host "Task registered. Starting now..."
         Start-ScheduledTask -TaskName $TaskName
 
-        Start-Sleep -Seconds 2
-        $info  = Get-ScheduledTask -TaskName $TaskName
-        $state = $info.State
+        # Running within a few seconds, usually well under one.
+        $deadline = (Get-Date).AddSeconds(5)
+        do {
+            $state = (Get-ScheduledTask -TaskName $TaskName).State
+            if ($state -eq "Running") { break }
+            Start-Sleep -Milliseconds 200
+        } while ((Get-Date) -lt $deadline)
         Write-Host "Task state: $state"
         if ($state -eq "Running") {
             Write-Host "AltTabSucks server is running."

@@ -21,18 +21,24 @@ for arg in "$@"; do
     esac
 done
 # The VM stays off when nothing is being tested: shut it down however the run ends.
-[ "$keep" = 1 ] || trap '"$VM" stop >/dev/null 2>&1 || true' EXIT
+# After a reset its disk is rolled back at the next one anyway, so it's just quit, not shut down.
+[ "$keep" = 1 ] || trap '"$VM" $([ "$reset" = 1 ] && echo discard || echo stop) >/dev/null 2>&1 || true' EXIT
 
-if [ "$reset" = 1 ]; then "$VM" reset; else "$VM" start; fi || exit 1
-"$VM" sync >/dev/null || exit 1
+started=$SECONDS
+# timed <label> <command...>: runs it and says how long it took, to see where a run's time goes.
+timed() { local t0=$SECONDS rc=0; "${@:2}" || rc=$?; echo "[$1: $((SECONDS - t0))s]"; return $rc; }
+if [ "$reset" = 1 ]; then timed "VM reset" "$VM" reset; else timed "VM start" "$VM" start; fi || exit 1
+timed "sync" "$VM" sync >/dev/null || exit 1
 
 run() {  # run "<title>" <command...>
     echo; echo "=== $1 ==="
+    local title="$1" t0=$SECONDS
     shift
     if ! "$@"; then
         echo "-> FAILED"
         overall=1
     fi
+    echo "[$title: $((SECONDS - t0))s]"
 }
 unit() { "$VM" ssh "cd ~/alttabsucks/linux/$1 && python3 -m unittest discover -s tests 2>&1 | tail -3"; }
 
@@ -53,5 +59,6 @@ else
 fi
 
 echo
+echo "[total: $((SECONDS - started))s]"
 [ "$overall" = 0 ] && echo "All Linux suites passed." || echo "Some Linux suites FAILED."
 exit "$overall"

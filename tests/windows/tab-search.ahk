@@ -14,11 +14,12 @@
 ; Logs "popup=open|closed" after every step, and "error=..." if a step can't run.
 
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\append.ahk
 #NoTrayIcon
 
 out := A_Args[1]
 try FileDelete(out)
-Log(line) => FileAppend(line "`n", out, "UTF-8-RAW")
+Log(line) => AppendSafely(line "`n", out)
 popup := "AltTabSucks_TabSearch ahk_class AutoHotkeyGUI"
 SetTitleMatchMode(3)  ; exact title
 

@@ -3,6 +3,7 @@
 ; showing it. Run on the desktop by tests/windows/e2e.ps1. Args: folder, results file.
 
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\append.ahk
 #NoTrayIcon
 #Include %A_ScriptDir%\..\..\lib\explorer.ahk
 
@@ -30,6 +31,6 @@ Sleep(4000)                  ; let Explorer finish opening
 first := CountShowing(folder)
 FocusOrOpenFolder(folder)    ; a later press should focus that window, not open another
 Sleep(3000)
-FileAppend("after_mash=" first "`nafter_second_press=" CountShowing(folder)
-    . "`nactive_is_explorer=" (WinActive("ahk_class CabinetWClass") ? 1 : 0) "`n", out, "UTF-8-RAW")
+AppendSafely("after_mash=" first "`nafter_second_press=" CountShowing(folder)
+    . "`nactive_is_explorer=" (WinActive("ahk_class CabinetWClass") ? 1 : 0) "`n", out)
 ExitApp(0)

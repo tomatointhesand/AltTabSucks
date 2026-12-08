@@ -18,20 +18,21 @@ V="$HERE/../../dev-scripts/linux-vm.sh"
 SHOTS="${ALTTABSUCKS_TEST_SHOTS:-/tmp/alttabsucks-linux-e2e}"
 mkdir -p "$SHOTS"
 passed=0 failed=0
+last_check=$EPOCHREALTIME
 
 check() {  # check "<description>" <command...>: passes when the command succeeds
-    local what="$1"; shift
-    if "$@" >/dev/null 2>&1; then
-        echo "PASS  $what"; passed=$((passed + 1))
-    else
-        echo "FAIL  $what"; failed=$((failed + 1))
-    fi
+    local what="$1" took; shift
+    if "$@" >/dev/null 2>&1; then local r=PASS; passed=$((passed + 1)); else local r=FAIL; failed=$((failed + 1)); fi
+    # The seconds since the previous result (what that step took), to see where a run's time goes.
+    took=$(awk -v a="$last_check" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')
+    last_check=$EPOCHREALTIME
+    echo "$r  $what (${took}s)"
 }
 vm() { "$V" ssh "$@"; }
 desk() { "$V" desktop "$@"; }
 wait_for() {  # wait_for <seconds> <command...>
     local secs="$1"; shift
-    for _ in $(seq 1 $((secs * 2))); do "$@" >/dev/null 2>&1 && return 0; sleep 0.5; done
+    for _ in $(seq 1 $((secs * 4))); do "$@" >/dev/null 2>&1 && return 0; sleep 0.25; done
     return 1
 }
 running() { vm "pgrep -x '$1'"; }

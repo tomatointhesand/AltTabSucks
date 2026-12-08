@@ -3,10 +3,11 @@
 ; Writes what it did to the file named by its first argument.
 
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\append.ahk
 #NoTrayIcon
 
 out := A_Args.Length >= 1 ? A_Args[1] : A_ScriptDir "\drive-first-run.txt"
-Log(line) => FileAppend(line "`n", out, "UTF-8-RAW")
+Log(line) => AppendSafely(line "`n", out)
 try FileDelete(out)
 
 ; Clicks a button until its dialog actually closes. A click that lands while the dialog is still

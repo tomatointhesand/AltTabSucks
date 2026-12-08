@@ -3,11 +3,12 @@
 ; seconds to wait. Logs "text=<the box's text>" and "answered", or "no box".
 
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\append.ahk
 #NoTrayIcon
 
 out := A_Args[1]
 try FileDelete(out)
-Log(line) => FileAppend(line "`n", out, "UTF-8-RAW")
+Log(line) => AppendSafely(line "`n", out)
 
 if !(hwnd := WinWait(A_Args[2] " ahk_class #32770", , Integer(A_Args[4]))) {
     Log("no box")

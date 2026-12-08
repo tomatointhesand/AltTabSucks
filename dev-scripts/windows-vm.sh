@@ -4,6 +4,8 @@
 # Usage:
 #   windows-vm.sh start         boot it (window opens) and wait until SSH answers
 #   windows-vm.sh stop          shut Windows down
+#   windows-vm.sh discard       quit the VM without shutting Windows down (like pulling the plug:
+#                               for test runs, whose next reset rolls the disk back anyway)
 #   windows-vm.sh reboot        restart Windows and wait until SSH answers again (it logs on by itself)
 #   windows-vm.sh reset [NAME]  stop, roll the disk back to a snapshot (default "browser"), start
 #   windows-vm.sh ssh [cmd]     PowerShell over SSH (no cmd: interactive)
@@ -71,8 +73,16 @@ case "${1:-}" in
         for _ in $(seq 1 60); do "${SSH[@]}" "exit 0" 2>/dev/null || break; sleep 2; done  # until it's going down
         wait_ssh && echo "win11 is back up"
         ;;
+    discard)
+        if running; then
+            echo quit | socat - "UNIX-CONNECT:$VMS/windows-11/windows-11-monitor.socket" >/dev/null 2>&1 || true
+            for _ in $(seq 1 50); do running || break; sleep 0.2; done
+            running && "$0" stop  # no monitor to quit through: shut it down instead
+        fi
+        echo "win11 is stopped"
+        ;;
     reset)
-        "$0" stop
+        "$0" discard  # its disk is rolled back next, so there's nothing to shut down cleanly
         qemu-img snapshot -a "${2:-browser}" "$DISK"
         "$0" start
         ;;
@@ -109,7 +119,7 @@ case "${1:-}" in
         qemu-img snapshot -l "$DISK"
         ;;
     *)
-        sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
         exit 1
         ;;
 esac

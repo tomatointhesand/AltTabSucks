@@ -8,9 +8,14 @@ $Ahk     = "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe"
 $Pwsh    = "$env:LOCALAPPDATA\Microsoft\WindowsApps\pwsh.exe"
 
 $script:Passed = 0; $script:Failed = 0
+# Each result line ends with the seconds since the previous one (what that step took), to see
+# where a run's time goes.
+$script:LastCheck = [Diagnostics.Stopwatch]::StartNew()
 function Check([bool]$ok, [string]$name, [string]$detail = "") {
-    if ($ok) { $script:Passed++; Write-Host "PASS  $name" }
-    else     { $script:Failed++; Write-Host "FAIL  $name$(if ($detail) { "`n        $detail" })" }
+    $took = " ({0:0.0}s)" -f $script:LastCheck.Elapsed.TotalSeconds
+    $script:LastCheck.Restart()
+    if ($ok) { $script:Passed++; Write-Host "PASS  $name$took" }
+    else     { $script:Failed++; Write-Host "FAIL  $name$took$(if ($detail) { "`n        $detail" })" }
 }
 function Wait-Until([scriptblock]$cond, [int]$seconds) {
     $deadline = (Get-Date).AddSeconds($seconds)

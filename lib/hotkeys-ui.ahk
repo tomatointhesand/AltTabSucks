@@ -51,15 +51,18 @@ SetTimer(_InitUiHotkeys, -3000)
 ; Reload when app-hotkeys.ahk changes (a UI save or a hand edit) - but only once the whole script
 ; validates. Reload() into a file with an error would stop every hotkey behind an error dialog;
 ; instead the running script keeps going and the error is shown until the file is fixed.
-_UiHotkeysStamp() {
+_UiHotkeysContent() {
     path := A_ScriptDir "\lib\app-hotkeys.ahk"
-    return FileExist(path) ? FileGetTime(path) "|" FileGetSize(path) : ""
+    try return FileRead(path, "UTF-8")
+    return ""
 }
+; By content, not by modified time: that's to the second in AHK, so a second save in the same second
+; (two quick saves from the page) used to go unnoticed.
 _UiHotkeysWatch() {
-    global _uiHotkeysLastStamp
-    if (stamp := _UiHotkeysStamp()) = _uiHotkeysLastStamp
+    global _uiHotkeysLast
+    if (text := _UiHotkeysContent()) == _uiHotkeysLast
         return
-    _uiHotkeysLastStamp := stamp
+    _uiHotkeysLast := text
     if (err := _ValidateScript()) = ""
         Reload()
     else
@@ -75,8 +78,21 @@ _ValidateScript() {
     try FileDelete(errFile)
     return code = 0 ? "" : (err != "" ? err : "exit code " code)
 }
-_uiHotkeysLastStamp := _UiHotkeysStamp()
+; What the script was loaded from - unless the file was written after this process started: then
+; it may have changed between loading and here, and the first look checks it (a save made right
+; after a reload is never lost).
+_uiHotkeysLast := _UiHotkeysWrittenSinceStart() ? "" : _UiHotkeysContent()
 SetTimer(_UiHotkeysWatch, 1000)
+
+_UiHotkeysWrittenSinceStart() {
+    info := Buffer(36, 0)  ; WIN32_FILE_ATTRIBUTE_DATA: ftLastWriteTime at offset 20
+    if !DllCall("GetFileAttributesExW", "Str", A_ScriptDir "\lib\app-hotkeys.ahk", "Int", 0, "Ptr", info)
+        return false
+    times := Buffer(32, 0)  ; creation, exit, kernel, user FILETIMEs
+    if !DllCall("GetProcessTimes", "Ptr", DllCall("GetCurrentProcess", "Ptr"), "Ptr", times, "Ptr", times.Ptr + 8, "Ptr", times.Ptr + 16, "Ptr", times.Ptr + 24)
+        return false
+    return NumGet(info, 20, "Int64") > NumGet(times, 0, "Int64")
+}
 
 ; The Settings window this used to open is gone (the browser is picked at install, the theme
 ; follows Windows). Kept because app-hotkeys.ahk files from before still bind ^!+, to it, and a

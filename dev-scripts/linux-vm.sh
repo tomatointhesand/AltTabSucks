@@ -5,6 +5,8 @@
 # Usage:
 #   linux-vm.sh start          boot it (window opens) and wait until SSH answers
 #   linux-vm.sh stop           shut it down
+#   linux-vm.sh discard        quit the VM without shutting it down (like pulling the plug: for
+#                              test runs, whose next reset rolls the disk back anyway)
 #   linux-vm.sh reboot         restart and wait until SSH answers again (it logs on by itself)
 #   linux-vm.sh reboot --keys K...  the same, restarting by pressing these keys on the desktop
 #   linux-vm.sh pointer STEP...  the pointer, in screen pixels (tests/linux/pointer.py: move:X,Y click:X,Y drag:...)
@@ -45,6 +47,14 @@ Host archvm archvm-root
     BatchMode yes
     ConnectTimeout 10
     LogLevel ERROR
+    # One connection per user, reused by every later call (a new one costs ~0.14 s, and the tests
+    # make hundreds). It goes when the VM does (quit, reboot): its sshd or QEMU closes it, and the
+    # keepalives end one left hanging within ~6 s.
+    ControlMaster auto
+    ControlPath $DIR/ssh-mux-%r
+    ControlPersist 60
+    ServerAliveInterval 2
+    ServerAliveCountMax 3
 Host archvm
     User tester
 Host archvm-root
@@ -123,8 +133,16 @@ case "${1:-}" in
         done
         wait_ssh && wait_desktop && echo "$NAME is back up" && [ "$via_keys" = ok ]
         ;;
+    discard)
+        if running; then
+            monitor quit 2>/dev/null || true
+            for _ in $(seq 1 50); do running || break; sleep 0.2; done
+            running && "$0" stop  # no monitor to quit through: shut it down instead
+        fi
+        echo "$NAME is stopped"
+        ;;
     reset)
-        "$0" stop
+        "$0" discard  # its disk is rolled back next, so there's nothing to shut down cleanly
         qemu-img snapshot -a "${2:-browser}" "$DISK"
         "$0" start
         ;;
@@ -174,7 +192,7 @@ case "${1:-}" in
         qemu-img snapshot -l "$DISK"
         ;;
     *)
-        sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
         exit 1
         ;;
 esac
