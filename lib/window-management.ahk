@@ -17,8 +17,7 @@ LaunchStoreApp(aumidOrExe) {
 ; exePath      - path to launch when no windows exist; pass "" to do nothing
 ; mode         - "cycle"  : advance through all windows (visible then minimized),
 ;                           wrapping around; restores minimized windows as they
-;                           come up in rotation; 0 windows -> launch exePath;
-;                           1 window -> same as "toggle" when CYCLE_SINGLE_AS_TOGGLE is true
+;                           come up in rotation; 0 windows -> launch exePath
 ;              - "toggle" : focus the app if it isn't active; minimize all its
 ;                           visible windows if one of them is currently active
 ;
@@ -75,13 +74,8 @@ ManageAppWindows(processName, exePath := "", mode := "cycle") {
             if toastHwnd
                 WinActivate("ahk_id " toastHwnd)
             if toastHwnd
-                ShowProfileToast(toastHwnd, _SwitcherExeName(SubStr(processName, 1, -4)), SampleTitlebarColor(toastHwnd))
+                ShowProfileToast(toastHwnd, _AppDisplayName(SubStr(processName, 1, -4)), SampleTitlebarColor(toastHwnd))
         }
-        return
-    }
-
-    if mode = "cycle" && CYCLE_SINGLE_AS_TOGGLE && (visible.Length + minimized.Length = 1) {
-        ManageAppWindows(processName, exePath, "toggle")
         return
     }
 
@@ -104,5 +98,16 @@ ManageAppWindows(processName, exePath := "", mode := "cycle") {
     if WinGetMinMax("ahk_id " nextHwnd) = -1
         WinRestore("ahk_id " nextHwnd)
     WinActivate("ahk_id " nextHwnd)
-    ShowProfileToast(nextHwnd, _SwitcherExeName(SubStr(processName, 1, -4)), SampleTitlebarColor(nextHwnd))
+    ShowProfileToast(nextHwnd, _AppDisplayName(SubStr(processName, 1, -4)), SampleTitlebarColor(nextHwnd))
+}
+; The name the window-cycling toast shows for a process ("notepad++" -> "Notepad++").
+_AppDisplayName(exeName) {
+    static aliases := Map(
+        "steamwebhelper",       "Steam",
+        "systemsettings",       "Settings",
+        "applicationframehost", "Settings"          ; UWP host — title is already the app name
+    )
+    key := StrLower(exeName)
+    return aliases.Has(key) ? aliases[key]
+         : StrUpper(SubStr(exeName, 1, 1)) . SubStr(exeName, 2)
 }

@@ -77,3 +77,11 @@ _ValidateScript() {
 }
 _uiHotkeysLastStamp := _UiHotkeysStamp()
 SetTimer(_UiHotkeysWatch, 1000)
+
+; The Settings window this used to open is gone (the browser is picked at install, the theme
+; follows Windows). Kept because app-hotkeys.ahk files from before still bind ^!+, to it, and a
+; call to a missing function would stop the whole script from loading: it opens the Hotkeys
+; page's settings instead.
+ShowSettingsGui() {
+    Run("http://localhost:9876/hotkeys-ui#settings")
+}

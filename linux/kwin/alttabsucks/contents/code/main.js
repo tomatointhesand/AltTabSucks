@@ -14,8 +14,6 @@
 // variant, unlike AHK's WinHttp.Send(..., false)) — that's why their control flow is shaped as
 // callback chains rather than the AHK original's straight-line synchronous code.
 
-var CYCLE_SINGLE_AS_TOGGLE = false; // mirrors the AHK global of the same name; TODO(Phase 3): make configurable
-
 // Windows matching resourceClass, split into visible/minimized — equivalent to the AHK version's
 // WS_VISIBLE + unowned filter over WinGetList("ahk_exe " processName):
 //   - w.normalWindow excludes panels/docks/tooltips/popups/etc (WS_VISIBLE-ish: only real
@@ -49,8 +47,7 @@ function activateWindow(w, toastLabel) {
 //   resourceClass - Linux window class to match, e.g. "brave-browser", "org.kde.dolphin"
 //   mode          - "cycle"  : advance through all windows (visible then minimized), wrapping
 //                              around; restores the target window as it comes up in rotation;
-//                              0 windows -> launch launchArgv if given; 1 window -> same as
-//                              "toggle" when CYCLE_SINGLE_AS_TOGGLE is true
+//                              0 windows -> launch launchArgv if given
 //                 - "toggle" : focus the app if it isn't active; minimize all its visible
 //                              windows if one of them is currently active
 //   launchArgv    - optional array of strings, e.g. ["dolphin"] or ["code", "--new-window"] —
@@ -102,11 +99,6 @@ function manageAppWindows(resourceClass, mode, launchArgv) {
             for (var i = 0; i < minimized.length; i++) minimized[i].minimized = false;
             activateWindow(visible.length > 0 ? visible[0] : minimized[0], resourceClass);
         }
-        return;
-    }
-
-    if (mode === "cycle" && CYCLE_SINGLE_AS_TOGGLE && (visible.length + minimized.length === 1)) {
-        manageAppWindows(resourceClass, "toggle");
         return;
     }
 
@@ -222,9 +214,8 @@ function afterDelay(ms, fn) {
 // color sampling here the way SampleTitlebarColor does on Windows).
 //
 // Label convention, matching every currently-ported hotkey type's own activateWindow/
-// activateAnyWindow call site: manageAppWindows toasts with resourceClass (no _SwitcherExeName-
-// style friendly-name table has been ported — same deferral as the window switcher itself, see
-// the checklist), cycleChromiumProfile/focusTab toast with profileName, matching
+// activateAnyWindow call site: manageAppWindows toasts with resourceClass (no _AppDisplayName-
+// style friendly-name table has been ported), cycleChromiumProfile/focusTab toast with profileName, matching
 // ShowProfileToast's own callers exactly (AHK always toasts with the profile name for any
 // Chromium window activation, never the tab title).
 //

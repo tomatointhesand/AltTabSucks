@@ -153,6 +153,8 @@ try {
 
     $dl = @($bindings | Where-Object { $_.type -eq "folder" })
     Check ($dl.Count -eq 1 -and $dl[0].path -eq (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path) "  ...Downloads as a folder hotkey, with the real Downloads folder" ($dl | ConvertTo-Json -Compress)
+    $ut = @($bindings | Where-Object { $_.type -eq "utility" } | ForEach-Object { "$($_.action) $($_.key)" })
+    Check (($ut -join ', ') -eq 'timestamp Ctrl+Alt+Shift+T, sleepMonitors Ctrl+Alt+Shift+Escape, debugOverlay Ctrl+Alt+Shift+L') "  ...and the template's utilities (timestamp, sleep monitors, debug overlay)" ($ut -join ', ')
 
     if ($bindings.Count -gt 0) {
         $bindings[0].title = "E2E renamed"

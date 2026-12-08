@@ -303,6 +303,15 @@ const GROUPS = [
   { key: "adminMenu", title: "Admin menu (like Windows' Win+X)", types: ["adminMenu"], defaultType: "adminMenu" },
   { key: "folder", title: "Open folder", types: ["folder"], defaultType: "folder" },
   { key: "runCommand", title: "Run command", types: ["runCommand"], defaultType: "runCommand" },
+  // Utilities (Server/AppHotkeys.ps1's $UtilityActions): Windows only, applyPlatform takes them
+  // out on Linux.
+  { key: "utility", title: "Utilities", types: ["utility"], defaultType: "utility" },
+];
+// A utility hotkey's actions: binding.action -> what the dropdown shows.
+const UTILITY_ACTIONS = [
+  { value: "timestamp", label: "Copy Unix timestamp (seconds)" },
+  { value: "sleepMonitors", label: "Sleep monitors" },
+  { value: "debugOverlay", label: "AltTabSucks debug overlay" },
 ];
 // binding.type -> its GROUPS entry, built once rather than searched on every lookup.
 const GROUP_BY_TYPE = {};
@@ -613,6 +622,17 @@ function listInput(binding, key, placeholder) {
   return input;
 }
 
+function utilitySelect(binding) {
+  const select = el("select", {}, UTILITY_ACTIONS.map((a) => {
+    const o = el("option", { value: a.value }, [a.label]);
+    if (a.value === binding.action) o.selected = true;
+    return o;
+  }));
+  if (!binding.action) binding.action = select.value;
+  select.addEventListener("change", () => { binding.action = select.value; });
+  return select;
+}
+
 function profileSelect(binding) {
   const select = el("select", {}, profileOptions(binding.profileName));
   // A <select> with no option explicitly marked selected still shows its first option
@@ -779,6 +799,9 @@ TYPE_COLUMNS.adminMenu = SPLIT_MERGE_COLUMNS.slice(0, 2);
 // Switches to the file manager window/tab already showing the folder, or opens it.
 // Blackout: just a key.
 TYPE_COLUMNS.blackout = SPLIT_MERGE_COLUMNS.slice(0, 2);
+TYPE_COLUMNS.utility = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
+  { label: "Action", extraClass: "fixed select-col", build: (b) => utilitySelect(b) },
+]);
 TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
   { label: "Folder", extraClass: "wide", build: (b) => textInput(b, "path", HINTS.folder) },
 ]);
@@ -787,7 +810,11 @@ TYPE_COLUMNS.folder = SPLIT_MERGE_COLUMNS.slice(0, 2).concat([
 // process name rather than resourceClass, split/merge detect the profile from the focused window
 // themselves (no Profile column). Idempotent — load() calls this on every load.
 function applyPlatform(platform) {
-  if (platform !== "windows") return;
+  if (platform !== "windows") {
+    const i = GROUPS.findIndex((g) => g.key === "utility");
+    if (i >= 0) { GROUPS.splice(i, 1); delete GROUP_BY_TYPE.utility; }
+    return;
+  }
   for (const key of ["blackout", "adminMenu"]) {
     const i = GROUPS.findIndex((g) => g.key === key);
     if (i >= 0) { GROUPS.splice(i, 1); delete GROUP_BY_TYPE[key]; }
@@ -800,8 +827,8 @@ function applyPlatform(platform) {
     resourceClass: "code.exe, slack.exe, ...", launch: "C:\\path\\to\\app.exe, or shell:AppsFolder\\<AppId>",
     command: "notepad.exe, C:\\notes.txt",
     folder: "C:\\Users\\you\\Downloads",
-    browserConfigured: (b) => `Browser: ${b} — change in Settings (Ctrl+Alt+Shift+,)`,
-    browserMissing: "No browser configured yet — AltTabSucks prompts for one on first launch (or set it in Settings).",
+    browserConfigured: (b) => `Browser: ${b} — to change it, run installer.ps1 -Action install again`,
+    browserMissing: "No browser configured yet — AltTabSucks asks for one when it starts.",
   });
   TYPE_COLUMNS.windowCycle[2] = Object.assign({}, TYPE_COLUMNS.windowCycle[2], { label: "Process" });
   TYPE_COLUMNS.windowCycle[3] = Object.assign({}, TYPE_COLUMNS.windowCycle[3],
@@ -814,6 +841,7 @@ function newBindingOfType(type) {
   // Only windowCycle/windowToggle still have a resourceClass field of their own to initialize —
   // see TYPE_COLUMNS' own comment for why the other browser-scoped types no longer do.
   if (type === "windowCycle" || type === "windowToggle") b.resourceClass = "";
+  if (type === "utility") b.action = UTILITY_ACTIONS[0].value;
   return b;
 }
 
@@ -1177,6 +1205,9 @@ settingsToggle.addEventListener("click", () => {
   settingsToggle.setAttribute("aria-expanded", String(open));
   if (open) loadSettings();
 });
+// hotkeys-ui#settings (what Ctrl+Alt+Shift+, opens on Windows, where it used to open a Settings
+// window): the page with its settings open.
+if (location.hash === "#settings") settingsToggle.click();
 
 startupSwitch.addEventListener("change", async () => {
   const wanted = startupSwitch.checked;

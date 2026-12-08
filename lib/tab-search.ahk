@@ -32,7 +32,7 @@ ShowTabSearch() {
     ; The tab you're on is left out of the list: the server finds it by this window title.
     _tsCaption := WinActive("ahk_class Chrome_WidgetWin_1 ahk_exe " _chromiumExe) ? WinGetTitle("A") : ""
 
-    isDark := _SwitcherIsDark()
+    isDark := _IsDarkTheme()
     ; +Resize with no caption: a frame to drag. The size it's left at is kept (_TabSearchSized).
     g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Resize +MinSize480x300", "AltTabSucks_TabSearch")
     g.SetFont("s12", "Segoe UI")
@@ -43,7 +43,7 @@ ShowTabSearch() {
     lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40", ["Title", "Address", ""])
     g.SetFont("s9 c" (isDark ? "8A8A8A" : "707070"), "Segoe UI")
     hint := g.AddText("xm y+4 w760", "↑↓ select   Enter or click open   ✕ or Ctrl+W close tab   Esc cancel   drag an edge to resize")
-    _ApplySwitcherTheme(g, edit, lv, isDark)
+    _ApplyListTheme(g, edit, lv, isDark)
     lv.SetImageList(_TabSearchImageList(), 1)
     LvEnableGroups(lv)  ; section headers
 

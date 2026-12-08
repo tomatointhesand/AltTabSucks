@@ -11,7 +11,7 @@ JsonEscape(s) {
 }
 
 ShowTextGui(title, text, width := 700, rows := 20) {  ; rows ignored — height auto-sizes to content
-    isDark := _SwitcherIsDark()
+    isDark := _IsDarkTheme()
     bg     := isDark ? "1E1E1E" : "F5F5F5"
     editBg := isDark ? "2D2D2D" : "FFFFFF"
     fg     := isDark ? "EFEFEF" : "1A1A1A"
@@ -87,6 +87,11 @@ UnixTimestampToClipboard() {
     ts := DateDiff(A_Now, "19700101000000", "Seconds")
     A_Clipboard := ts
     MsgBox(ts " has been copied to clipboard.")
+}
+
+; Puts every monitor to sleep (lib/screenOff.ps1). The Hotkeys UI's "Sleep monitors" utility.
+SleepMonitors() {
+    Run('powershell.exe -ExecutionPolicy Bypass -File "' A_ScriptDir '\lib\screenOff.ps1"',, "Hide")
 }
 
 ; Prompts for a Jira-style issue number and opens `prefix-<number>` in the browser.

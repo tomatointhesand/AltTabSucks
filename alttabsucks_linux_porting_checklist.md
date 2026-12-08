@@ -1254,8 +1254,8 @@ entirely, Windows side included — see its entry in the Deferred section.)
         the two that were reported broken, to rule out a regression at the top. All eight corner
         crops (2 toast modes × 4 corners) showed a clean anti-aliased curve straight into the
         desktop background with no dark pixels anywhere.
-- [ ] Settings persistence (`lib/settings.ahk` equivalent — plain config file is fine, no GUI
-      required for v1)
+- [x] ~~Settings persistence (`lib/settings.ahk` equivalent)~~ — dropped: Windows' settings
+      window was removed too (2026-12-08). OS settings live in the Hotkeys page's ⚙ Settings.
 - [x] **Linux install guide, `linux/README.md`** — a dedicated user-facing doc rather than a
       section bolted onto the root `README.md` (which stays Windows-focused), linked from both
       directions. Prerequisites, quick start (clone/install/extension/hotkeys), `installer.sh`
@@ -1690,10 +1690,6 @@ wanted again:
 - `dev-scripts/manage-secrets.sh` menu is already bash — should work unmodified whenever this
   picks back up
 
-### Window switcher — deferred to a later time
-Typeahead Alt+Tab replacement (`lib/window-switcher*.ahk`). Not part of Phase 2's window
-management work (which only covers `ManageAppWindows` cycle/toggle) or Phase 3. Note for
-whenever it does get picked up: the AHK version draws its own GUI (edit box, DWM thumbnail
-previews via `DwmRegisterThumbnail`); KWin has no direct DWM-thumbnail equivalent — likely needs
-a QML overlay (KWin scripts can load QML components) using compositor-side thumbnails via `kwin`
-effects, or a much simpler text-only picker to start.
+### Window switcher — dropped
+The Windows typeahead Alt+Tab replacement (`lib/window-switcher*.ahk`) was removed on 2026-12-08
+(it wasn't useful); it's in git history if it's ever wanted again. Nothing to port.

@@ -14,6 +14,9 @@
 #   SplitFocusedTab / MergeFocusedWindow     -> splitTab / mergeTabs
 #   ShowTabSearch                            -> tabSearch (lib/tab-search.ahk)
 #   FocusOrOpenFolder                        -> folder (lib/explorer.ahk)
+#   UnixTimestampToClipboard / SleepMonitors / ShowAltTabSucksDebug -> utility, its "action" one of
+#                                               $UtilityActions (SleepScreens(), the template's
+#                                               old local function, reads as sleepMonitors)
 #   Run(single command)                      -> runCommand
 # under no #HotIf, a #HotIf !WinActive(...) suppression block, or (split/merge only) a browser
 # #HotIf block. "^!+k:: ... ; Title" - the trailing comment is the binding's title.
@@ -33,6 +36,12 @@ $StarterSuffix   = " - edit or delete them freely, they won't be re-added"
 $LegacyStarterMarker = "; [Hotkeys UI] starter hotkeys added - edit or delete them freely, they won't be re-added"
 $StarterIdsSinceLegacy = @('tabSearch')
 $LegacyMigrated  = "; [migrated to Hotkeys UI] "
+# The utility hotkeys' actions: binding.action -> the function it calls, and its default title.
+$UtilityActions = [ordered]@{
+    timestamp     = @{ Fn = 'UnixTimestampToClipboard'; Title = 'Copy Unix timestamp' }
+    sleepMonitors = @{ Fn = 'SleepMonitors'; Title = 'Sleep monitors' }
+    debugOverlay  = @{ Fn = 'ShowAltTabSucksDebug'; Title = 'AltTabSucks debug overlay' }
+}
 $BrowserCriteria = 'WinActive("ahk_class Chrome_WidgetWin_1") || WinActive("ahk_class MozillaWindowClass")'
 
 $AhkMods     = @{ Ctrl = '^'; Alt = '!'; Shift = '+'; Meta = '#' }
@@ -205,6 +214,7 @@ function Get-DefaultTitle($b) {
         'splitTab'     { return 'Split tab' }
         'mergeTabs'    { return 'Merge windows' }
         'tabSearch'    { return 'Search tabs' }
+        'utility'      { if ($UtilityActions.Contains("$($b.action)")) { return $UtilityActions["$($b.action)"].Title }; return '' }
         'folder'       { $p = "$($b.path)".TrimEnd('\', '/'); return $(if ($p) { ($p -split '[\\/]')[-1] } else { '' }) }
         'runCommand'   { if (@($b.argv).Count) { return [IO.Path]::GetFileNameWithoutExtension(($b.argv[0] -split '[\\/]')[-1]) }; return '' }
         default        { return [IO.Path]::GetFileNameWithoutExtension("$($b.resourceClass)") }
@@ -257,6 +267,12 @@ function ConvertFrom-HotkeyParts($parts, $profileVars) {
         '^SplitFocusedTab$'    { if ($a.Count -ne 0) { return $null }; $b = [ordered]@{ type = 'splitTab' } }
         '^MergeFocusedWindow$' { if ($a.Count -ne 0) { return $null }; $b = [ordered]@{ type = 'mergeTabs' } }
         '^ShowTabSearch$'      { if ($a.Count -ne 0) { return $null }; $b = [ordered]@{ type = 'tabSearch' } }
+        '^(UnixTimestampToClipboard|SleepMonitors|SleepScreens|ShowAltTabSucksDebug)$' {
+            if ($a.Count -ne 0) { return $null }
+            $fn = if ($parts.Fn -eq 'SleepScreens') { 'SleepMonitors' } else { $parts.Fn }
+            $action = @($UtilityActions.Keys | Where-Object { $UtilityActions[$_].Fn -eq $fn })[0]
+            $b = [ordered]@{ type = 'utility'; action = $action }
+        }
         '^FocusOrOpenFolder$' {
             if ($a.Count -ne 1) { return $null }
             $path = Resolve-AhkStringExpr $a[0]
@@ -317,6 +333,10 @@ function ConvertTo-AhkCall($b, [string]$profileExpr) {
         'splitTab'  { return 'SplitFocusedTab()' }
         'mergeTabs' { return 'MergeFocusedWindow()' }
         'tabSearch' { return 'ShowTabSearch()' }
+        'utility' {
+            if (-not $UtilityActions.Contains("$($b.action)")) { throw "unknown utility '$($b.action)'" }
+            return "$($UtilityActions["$($b.action)"].Fn)()"
+        }
         'folder' {
             $path = "$($b.path)".Trim()
             if (-not $path) { throw "missing folder" }
@@ -539,6 +559,7 @@ function Get-StarterIdentity($b) {
         { $_ -in 'windowCycle', 'windowToggle' } { $p = "$($b.resourceClass)".Trim().ToLowerInvariant(); if ($p -notmatch '\.') { $p += '.exe' }; "app|$p" }
         'runCommand'   { "runCommand|$((Join-CommandLine @($b.argv)).ToLowerInvariant())" }
         'folder'       { "folder|$("$($b.path)".Trim().TrimEnd('\', '/').ToLowerInvariant())" }
+        'utility'      { "utility|$($b.action)" }
         default        { "$($b.type)" }
     }
 }
@@ -582,7 +603,9 @@ function Add-StarterHotkeys([string]$text, [string]$templateJson, [string]$profi
     foreach ($k in $Values.Keys) { $json = $json.Replace($k, (ConvertTo-Json -InputObject "$($Values[$k])" -Compress).Trim('"')) }
     $tpl = @(($json | ConvertFrom-Json).bindings | Where-Object { $_.id })
     $offered = Get-StarterOffered $m.Lines @($tpl | ForEach-Object id)
-    $firstRun = $null -eq $offered -and $m.Bindings.Count -eq 0
+    # First run: no marker yet, and no hotkeys but the template's own utilities (app-hotkeys.template.ahk
+    # comes with those).
+    $firstRun = $null -eq $offered -and @($m.Bindings | Where-Object { $_.type -ne 'utility' }).Count -eq 0
     if ($null -eq $offered) { $offered = @() }
     $result = [PSCustomObject]@{ Text = $text; Count = 0; FirstRun = $firstRun; Added = @(); SwitchedOff = @(); Dropped = @() }
     $todo = @($tpl | Where-Object { $_.id -notin $offered -and ($firstRun -or $_.upgrade -eq $true) })

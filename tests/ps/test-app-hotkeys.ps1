@@ -29,7 +29,7 @@ $sample = Lines @(
     '^!+Down:: Run("explorer.exe shell:Downloads")  ; Downloads'
     '; [disabled] ^!+k:: FocusTab("Default", ["keep.google.com"], "https://keep.google.com")  ; Keep'
     ';^!+s:: FocusTab(P2, ["old.example.com"], "https://old.example.com")'
-    '^!+t:: UnixTimestampToClipboard()'
+    '^!+t:: ShowMyNotes()'
     '^!+\:: {'
     '    Run("putty.exe")'
     '}'
@@ -183,7 +183,7 @@ Assert-Equal ($threw -match 'changed') $true "refuses to save if the file change
 
 # ---- new split/merge and empty files ------------------------------------------------------------
 
-$plain = Lines @('P1 := "Default"', '^!+t:: UnixTimestampToClipboard()', '')
+$plain = Lines @('P1 := "Default"', '^!+t:: ShowMyNotes()', '')
 $new = @(
     [PSCustomObject]@{ type = 'splitTab'; title = 'Split'; key = 'Alt+X'; enabled = $true }
     [PSCustomObject]@{ type = 'tabFocus'; title = 'YT'; key = 'Ctrl+Alt+Shift+Y'; enabled = $true; profileName = 'Default'; urlPatterns = @('youtube.com'); openUrl = 'https://youtube.com' }
@@ -202,7 +202,7 @@ $legacy = Lines @(
     'UI_HOTKEYS_SUPPRESS_WHEN := "ahk_exe Moonlight.exe"'
     '#HotIf !WinActive("ahk_exe Moonlight.exe")'
     '; [migrated to Hotkeys UI] ^!+y:: FocusTab(P1, ["youtube.com"], "https://youtube.com")'
-    '^!+t:: UnixTimestampToClipboard()'
+    '^!+t:: ShowMyNotes()'
     '#HotIf'
 )
 $json = @(
@@ -229,6 +229,26 @@ $tw = Write-AppHotkeys "" @([PSCustomObject]@{ type = 'tabSearch'; title = 'Sear
 Assert-Equal ($tw.Text.Trim()) '!a:: ShowTabSearch()  ; Search browser tabs' "  ...and is written as one"
 Assert-Equal @((Read-AppHotkeys (Lines @('!a:: ShowTabSearch("x")'))).Bindings).Count 0 "  ...only without arguments"
 
+# ---- utility bindings ----------------------------------------------------------------------------
+
+$ut = Read-AppHotkeys (Lines @(
+    '^!+t:: UnixTimestampToClipboard()'
+    '^!+Esc::   SleepScreens()'
+    '^!+l:: ShowAltTabSucksDebug()  ; Debug'
+    '^!+m:: SleepMonitors("x")'
+))
+Assert-Equal @($ut.Bindings | ForEach-Object { "$($_.type) $($_.action) $($_.key) $($_.title)" }) @(
+    'utility timestamp Ctrl+Alt+Shift+T Copy Unix timestamp'
+    'utility sleepMonitors Ctrl+Alt+Shift+Escape Sleep monitors'
+    'utility debugOverlay Ctrl+Alt+Shift+L Debug'
+) "the template's utility hotkeys read as utility bindings (the old SleepScreens() as sleepMonitors), only without arguments"
+$uw = Write-AppHotkeys "" @([PSCustomObject]@{ type = 'utility'; action = 'sleepMonitors'; title = 'Sleep monitors'; key = 'Ctrl+Alt+Shift+Escape'; enabled = $true })
+Assert-Equal ($uw.Text.Trim()) '^!+Esc:: SleepMonitors()  ; Sleep monitors' "  ...and are written as one"
+$old = Lines @('^!+Esc::   SleepScreens()', 'SleepScreens() {', '}')
+$keep = Write-AppHotkeys $old @((Read-AppHotkeys $old).Bindings)
+Assert-Equal $keep.Text $old "  ...an unchanged SleepScreens() line keeps its text"
+Assert-Equal @((Write-AppHotkeys "" @([PSCustomObject]@{ type = 'utility'; action = 'nope'; title = 'x'; key = 'Ctrl+Alt+Shift+U'; enabled = $true })).Dropped | ForEach-Object reason) @("unknown utility 'nope'") "  ...and an unknown action is dropped"
+
 # ---- folders -------------------------------------------------------------------------------------
 
 $fo = Read-AppHotkeys (Lines @('^!+Down:: FocusOrOpenFolder(EnvGet("ATS_TEST_HOME") "\Downloads")', '^!+u:: FocusOrOpenFolder("C:\Users\me\")'))
@@ -253,6 +273,10 @@ Assert-Equal (Find (Read-AppHotkeys $s.Text) 'Ctrl+Alt+Shift+G').profileName 'De
 Assert-Equal (Find (Read-AppHotkeys $s.Text) 'Ctrl+Alt+Shift+Down').path 'C:\Users\me\Downloads' "  ...and the other placeholders"
 Assert-Equal (Format-StarterNotice $s) "Suggested hotkeys added to app-hotkeys.ahk. Press Ctrl+Alt+/ to view and edit them." "  ...and says so"
 Assert-Equal ($s.Text -match "\[Hotkeys UI\] starter hotkeys: gmail downloads split - ") $true "  ...remembering each one in a marker line"
+$fresh = Add-StarterHotkeys (Get-Content -Raw "$PSScriptRoot/../../lib/app-hotkeys.template.ahk") $tpl 'Default' $dl
+Assert-Equal @((Read-AppHotkeys $fresh.Text).Bindings | Where-Object type -ne 'utility' | ForEach-Object title) @('Gmail', 'Downloads', 'Split tab') "  ...including the installer's fresh copy of the template, which has only its utilities"
+$util = Add-StarterHotkeys (Lines @('^!+t:: UnixTimestampToClipboard()', '^!+e:: ManageAppWindows("code.exe", "", "cycle")')) $tpl 'Default' $dl
+Assert-Equal @($util.Added | ForEach-Object title) @('Split tab') "  ...but a file with hotkeys of its own gets only the new features"
 $again = Add-StarterHotkeys $s.Text $tpl 'Default' $dl
 Assert-Equal @($again.Count, ($again.Text -ceq $s.Text)) @(0, $true) "  ...only once"
 $deleted = Add-StarterHotkeys (Lines @('P1 := "Default"', ($StarterMarker + 'gmail downloads split' + $StarterSuffix))) $tpl 'Default' $dl

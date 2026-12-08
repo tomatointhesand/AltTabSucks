@@ -13,7 +13,7 @@ TrayIconKeep()  ; lib\tray-icon.ahk: at logon this can start before the taskbar 
 
 ^!+':: RestartAltTabSucks()  ; restart the server, then reload this script
 
-#Include lib\utils.ahk        ; ShowTextGui, ManageAppWindows, ShowSettingsGui
+#Include lib\utils.ahk        ; ShowTextGui, ManageAppWindows, theme helpers
 #Include lib\toast.ahk        ; SampleTitlebarColor, ShowProfileToast, ShowSetupToast
 CHROMIUM_EXE := ""     ; defaults — overwritten by config.ahk if it exists
 CHROMIUM_USERDATA := ""
@@ -21,7 +21,6 @@ CHROMIUM_EXTRA_FLAGS := ""
 FIREFOX_EXE := ""
 FIREFOX_PROFILE_INI := ""
 #Include *i lib\config.ahk    ; browser paths (gitignored — auto-detected on first launch if absent)
-_SwitcherSetHotkeysEnabled(SWITCHER_ENABLED)  ; after config.ahk, which may switch it on
 #Include lib\chromium.ahk     ; Chromium profile cycling + tab focus via AltTabSucks server
 #Include lib\firefox.ahk      ; Firefox profile cycling + tab focus via AltTabSucks server
 #Include lib\listview-groups.ahk  ; ListView group headers (tab search)
@@ -33,10 +32,9 @@ _SwitcherSetHotkeysEnabled(SWITCHER_ENABLED)  ; after config.ahk, which may swit
 #Include lib\tray-icon.ahk    ; keeps the tray icon there when this starts before the taskbar
 #Include *i lib\SC.ahk ; SC automation (scoped to SC window) — optional
 
-A_TrayMenu.Insert("1&", "Settings", (*) => ShowSettingsGui())
-A_TrayMenu.Insert("2&", "Hotkeys UI", (*) => Run("http://localhost:9876/hotkeys-ui"))
-A_TrayMenu.Insert("3&", "Search browser tabs", (*) => ShowTabSearch())
+A_TrayMenu.Insert("1&", "Hotkeys UI", (*) => Run("http://localhost:9876/hotkeys-ui"))
+A_TrayMenu.Insert("2&", "Search browser tabs", (*) => ShowTabSearch())
 ; Through Explorer, so the editor (and its "Run startup now") runs as a normal user, not elevated like this script.
-A_TrayMenu.Insert("4&", "Startup items", (*) => Run('explorer.exe "' A_ScriptDir '\StartupManager.ahk"'))
-A_TrayMenu.Insert("5&", "Connect browser extension", (*) => ConnectBrowserExtension())
-A_TrayMenu.Insert("6&")
+A_TrayMenu.Insert("3&", "Startup items", (*) => Run('explorer.exe "' A_ScriptDir '\StartupManager.ahk"'))
+A_TrayMenu.Insert("4&", "Connect browser extension", (*) => ConnectBrowserExtension())
+A_TrayMenu.Insert("5&")

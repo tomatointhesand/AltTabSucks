@@ -239,9 +239,6 @@ confirmations. Not yet:
 
 - **Firefox** — Windows' `lib/firefox.ahk` equivalents aren't ported. Only Chromium-family
   browsers work on Linux right now.
-- **Window switcher** (`lib/window-switcher*.ahk`'s typeahead Alt+Tab replacement) — not started.
-- **Settings GUI** — no equivalent of `lib/settings.ahk`'s settings window; everything's
-  configured via `config.py`/`hotkeys.js`/the Hotkeys UI page directly.
 
 See the [porting checklist](../alttabsucks_linux_porting_checklist.md) for the full, current
 status of every feature area.
