@@ -89,11 +89,11 @@ if [ "$PHASE" = main ]; then
     check "  ...and GET /settings says so" eval "api GET /settings | grep -q '\"enabled\": false'"
     # Where the tab search popup opens (the settings panel's dropdown): stored in settings.json,
     # and the bridge hands it to main.js as the popup opens.
-    check "tab search opens on the primary monitor by default" eval "api GET /settings | grep -q '\"tabSearchMonitor\": \"primary\"'"
+    check "tab search opens on the mouse's monitor by default" eval "api GET /settings | grep -q '\"tabSearchMonitor\": \"mouse\"'"
     check "  ...POST /settings stores another choice" eval "api POST /settings '{\"tabSearchMonitor\": \"browser\"}' | grep -q '\"tabSearchMonitor\": \"browser\"' && vm 'grep -q browser ~/.config/alttabsucks/settings.json'"
     check "  ...which the bridge gives the KWin script" desk "qdbus6 com.github.tomatointhesand.AltTabSucks /com/github/tomatointhesand/AltTabSucks com.github.tomatointhesand.AltTabSucks.BeginTabSearch '' | grep -qx browser"
     check "  ...and it refuses one it doesn't know" eval "! api POST /settings '{\"tabSearchMonitor\": \"left\"}'"  # curl -f: a 400 fails
-    api POST /settings '{"tabSearchMonitor": "primary"}' >/dev/null
+    api POST /settings '{"tabSearchMonitor": "mouse"}' >/dev/null
     check "POST /settings switches it on" eval "api POST /settings '{\"startupManager\": true}' | grep -q '\"enabled\": true'"
     check "  ...it runs at logon" startup_enabled
     check "  ...and is in the app menu" vm "test -f ~/.local/share/applications/org.alttabsucks.Startup.desktop"
@@ -191,6 +191,34 @@ assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
     sleep 1.5
     "$V" key meta_l-x
     check "  ...and Meta+X again closes it" wait_for 10 menu_gone
+
+    # ---- tab search popup's mouse handling (tests/linux/tab-search-harness.py) -----------------
+    # The real popup with made-up results and no server, driven by a real pointer
+    # (tests/linux/pointer.py through linux-vm.sh pointer): resize by an edge, ✕, single click.
+    ts_start() {
+        vm 'pkill -f "tab-search-harnes[s]"; rm -f /tmp/ts.log; true'; sleep 0.5
+        desk 'LD_PRELOAD=$(ldconfig -p | awk "/libgtk4-layer-shell.so.0 /{print \$NF; exit}") setsid -f python3 ~/alttabsucks/tests/linux/tab-search-harness.py /tmp/ts.log >/tmp/ts.err 2>&1'
+        wait_for 10 vm 'grep -q shown /tmp/ts.log'
+    }
+    ts_shown() {  # ts_shown FIELD: left top width height (the whole popup) or listw listh
+        vm 'grep shown /tmp/ts.log | tail -1' | python3 -c "
+import json, sys
+d = json.loads(sys.stdin.read())
+print(dict(left=d['pos'][0], top=d['pos'][1], width=d['outer'][0], height=d['outer'][1], listw=d['shown'][0], listh=d['shown'][1])[sys.argv[1]])" "$1"
+    }
+    vm 'rm -f ~/.config/alttabsucks/tab-search-size.json'
+    ts_start
+    L=$(ts_shown left) T=$(ts_shown top) W=$(ts_shown width) LW=$(ts_shown listw) LH=$(ts_shown listh)
+    "$V" pointer "drag:$((L + W - 4)),$((T + 240)),$((L + W + 96)),$((T + 240))" >/dev/null
+    check "the tab search popup gets wider by dragging its right edge" wait_for 5 vm "grep -q '\"width\": $((LW + 100)),' ~/.config/alttabsucks/tab-search-size.json"
+    "$V" pointer "click:$((L + W + 100 - 36)),$((T + 171))" >/dev/null
+    check "  ...an open tab's ✕ closes that tab" wait_for 5 vm "grep -q '\"kind\": \"close\", \"profile\": \"P\", \"tabId\": 12' /tmp/ts.log"
+    check "  ...and leaves the popup open" vm "! grep -q '\"visible\": false' /tmp/ts.log"
+    "$V" pointer "click:$((L + 300)),$((T + 127))" >/dev/null
+    check "  ...a single click opens a result" wait_for 5 vm "grep -q '\"kind\": \"tab\", \"profile\": \"P\", \"windowId\": 1, \"tabId\": 11' /tmp/ts.log"
+    ts_start
+    check "  ...and it opens at the size it was left at" test "$(ts_shown listw)x$(ts_shown listh)" = "$((LW + 100))x$LH"
+    vm 'pkill -f "tab-search-harnes[s]"; rm -f ~/.config/alttabsucks/tab-search-size.json; true'
 
     # ---- startup manager: a run like the one at logon --------------------------------------------
     rows="$(history_rows)"

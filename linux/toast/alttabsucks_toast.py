@@ -48,6 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from toast_colors import DEFAULT_BG, DEFAULT_DURATION_MS, SHADOW_COLOR, ToastState, next_color  # noqa: E402
+import popup_size  # noqa: E402  the tab search popup's size, kept between uses
 
 import gi
 
@@ -249,9 +250,15 @@ class TabSearchWindow:
     thread so typing never waits on the network, and only the latest query's results are drawn.
     The selection resets to the top result whenever new results arrive.
 
-    A keyboard-exclusive layer-shell surface with no anchors, which the compositor centers on the
-    chosen monitor. Its CSS is scoped to its own widget names: CSS providers are display-wide, and
-    the toast's rules (bare `window` selectors) apply to every window in this process."""
+    A keyboard-exclusive layer-shell surface anchored top-left, its margins centering it on the
+    chosen monitor (so a drag can move one edge without the compositor re-centering the rest).
+    Dragging an edge or corner (its padding) resizes the result list; the size is kept
+    (popup_size.py) and fitted to the monitor each time it opens. Single click opens a result;
+    an open tab's ✕ closes that tab, like Ctrl+W. Its CSS is scoped to its own widget names: CSS
+    providers are display-wide, and the toast's rules (bare `window` selectors) apply to every
+    window in this process."""
+
+    EDGE = 10  # px of the panel's padding that grab an edge for resizing
 
     def __init__(self):
         self.win = Gtk.Window()
@@ -261,10 +268,17 @@ class TabSearchWindow:
         Gtk4LayerShell.set_layer(self.win, Gtk4LayerShell.Layer.OVERLAY)
         Gtk4LayerShell.set_keyboard_mode(self.win, Gtk4LayerShell.KeyboardMode.EXCLUSIVE)
         Gtk4LayerShell.set_namespace(self.win, "alttabsucks-tab-search")
+        Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.TOP, True)
+        Gtk4LayerShell.set_anchor(self.win, Gtk4LayerShell.Edge.LEFT, True)
+        self._left = self._top = 0
+        self._size = popup_size.load()
+        self._monitor_size = (1920, 1080)
+        self._resizing = None
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         box.set_name("ts-box")
         self.win.set_child(box)
+        self.box = box
         self.entry = Gtk.Entry()
         self.entry.set_name("ts-entry")
         self.entry.set_placeholder_text("Search tabs, recently closed, bookmarks")
@@ -275,8 +289,7 @@ class TabSearchWindow:
         box.append(self.header)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroller.set_min_content_height(440)
-        scroller.set_min_content_width(760)
+        scroller.set_size_request(*self._size)
         self.list = Gtk.ListBox()
         self.list.set_name("ts-list")
         self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -284,9 +297,23 @@ class TabSearchWindow:
         scroller.set_child(self.list)
         self.scroller = scroller
         box.append(scroller)
-        hint = Gtk.Label(label="↑↓ select   Enter open   Ctrl+W close tab   Esc cancel", xalign=0)
+        hint = Gtk.Label(label="↑↓ select   Enter or click open   ✕ or Ctrl+W close tab   Esc cancel   drag an edge to resize", xalign=0)
         hint.set_name("ts-hint")
+        hint.set_ellipsize(Pango.EllipsizeMode.END)
         box.append(hint)
+
+        # Resizing: a press in the panel's padding near an edge drags that edge.
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._resize_begin)
+        drag.connect("drag-update", self._resize_update)
+        drag.connect("drag-end", self._resize_end)
+        # On the window, not the panel: GTK4 measures a widget's events and size inside its padding,
+        # and the edges to grab are the panel's padding. The window has none of its own.
+        self.win.add_controller(drag)
+        hover = Gtk.EventControllerMotion()
+        hover.connect("motion", lambda _c, x, y: self._resize_cursor(self._edges_at(x, y)))
+        hover.connect("leave", lambda _c: self._resize_cursor(""))
+        self.win.add_controller(hover)
 
         keys = Gtk.EventControllerKey()
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)  # before the entry sees them
@@ -308,6 +335,8 @@ class TabSearchWindow:
             ".ts-url { color: #8a9bb0; font-size: 11px; }\n"
             ".ts-profile { color: #1A2A3A; background: #8fb3d9; border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 700; }\n"
             "#ts-hint { color: #6f8399; font-size: 11px; margin: 0 4px; }\n"
+            ".ts-close { color: #8a9bb0; background: transparent; border: none; box-shadow: none; min-width: 24px; min-height: 24px; padding: 0; border-radius: 6px; font-size: 13px; }\n"
+            ".ts-close:hover { color: white; background: #b0413e; }\n"
         ).encode("utf-8"))
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -331,6 +360,10 @@ class TabSearchWindow:
         monitor = _monitor_at(win_x + win_w // 2, win_y + win_h // 2)
         if monitor is not None:
             Gtk4LayerShell.set_monitor(self.win, monitor)
+            geo = monitor.get_geometry()
+            self._monitor_size = (geo.width, geo.height)
+        self._apply_size(*popup_size.fit(*popup_size.load(), *self._monitor_size))
+        self._center()
         self._icons = {k: v for k, v in self._icons.items() if v is not None}  # retry missing ones
         self.entry.set_text("")
         self._request("")
@@ -341,6 +374,78 @@ class TabSearchWindow:
 
     def _hide(self):
         self.win.set_visible(False)
+
+    # ---- size and place ----------------------------------------------------------------------
+
+    def _apply_size(self, w, h):
+        self._size = (int(w), int(h))
+        # A size request, not min-content-width/height: the window is sized to its content's
+        # minimum (default size 1x1, so it shrinks too), which min-content doesn't count toward.
+        self.scroller.set_size_request(*self._size)
+        self.win.set_default_size(1, 1)
+
+    def _outer_size(self):
+        """The whole popup's size for the list size set (its content's minimum, which the window takes)."""
+        w = self.win.measure(Gtk.Orientation.HORIZONTAL, -1)[0]
+        h = self.win.measure(Gtk.Orientation.VERTICAL, w)[0]
+        return w, h
+
+    def _place(self, left, top):
+        self._left, self._top = int(left), int(top)
+        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.LEFT, self._left)
+        Gtk4LayerShell.set_margin(self.win, Gtk4LayerShell.Edge.TOP, self._top)
+
+    def _center(self):
+        w, h = self._outer_size()
+        mw, mh = self._monitor_size
+        self._place(max(0, (mw - w) // 2), max(0, (mh - h) // 2))
+
+    def _edges_at(self, x, y):
+        """Which edges a point in the window grabs: "", or a combination of n/s and e/w."""
+        bw, bh = self.win.get_width(), self.win.get_height()
+        e = self.EDGE
+        return (("n" if y < e else "s" if y > bh - e else "")
+                + ("w" if x < e else "e" if x > bw - e else ""))
+
+    def _resize_cursor(self, edges):
+        self.win.set_cursor(Gdk.Cursor.new_from_name(edges + "-resize") if edges else None)
+
+    def _resize_begin(self, gesture, x, y):
+        edges = self._edges_at(x, y)
+        if not edges:
+            gesture.set_state(Gtk.EventSequenceState.DENIED)
+            self._resizing = None
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        self._resizing = {"edges": edges, "start": (self._left + x, self._top + y), "x": x, "y": y,
+                          "size": self._size, "pos": (self._left, self._top)}
+
+    def _resize_update(self, _gesture, ox, oy):
+        r = self._resizing
+        if not r:
+            return
+        # The pointer in monitor coordinates: the panel's margins + where in the panel. The drag's
+        # offsets are in the panel's own coordinates, which move with it while a left/top edge is
+        # dragged; adding the margins back keeps that from feeding into the drag.
+        dx = self._left + r["x"] + ox - r["start"][0]
+        dy = self._top + r["y"] + oy - r["start"][1]
+        (w0, h0), (l0, t0) = r["size"], r["pos"]
+        w = w0 + dx if "e" in r["edges"] else w0 - dx if "w" in r["edges"] else w0
+        h = h0 + dy if "s" in r["edges"] else h0 - dy if "n" in r["edges"] else h0
+        w, h = popup_size.fit(w, h, *self._monitor_size)
+        left = l0 + (w0 - w) if "w" in r["edges"] else l0  # the opposite edge stays put
+        top = t0 + (h0 - h) if "n" in r["edges"] else t0
+        self._apply_size(w, h)
+        self._place(left, top)
+
+    def _resize_end(self, *_):
+        if self._resizing:
+            self._resizing = None
+            try:
+                popup_size.save(*self._size)
+            except OSError as e:
+                print(f"alttabsucks-toast: couldn't save the tab search size: {e}", file=sys.stderr)
+            self.entry.grab_focus()
 
     def _cancel(self):
         if self.win.get_visible():
@@ -435,7 +540,7 @@ class TabSearchWindow:
             self.list.append(header)
             for item in section.get("items") or []:
                 row = Gtk.ListBoxRow()
-                row.set_child(self._row(item, data.get("showProfile")))
+                row.set_child(self._row(item, data.get("showProfile"), row))
                 self.list.append(row)
                 self._item_of[row] = item
         self.scroller.get_vadjustment().set_value(0)  # first section's header in view
@@ -444,7 +549,7 @@ class TabSearchWindow:
             self._select(rows[0])
         return False
 
-    def _row(self, item, show_profile):
+    def _row(self, item, show_profile, row):
         title = Gtk.Label(label=item.get("title") or item.get("url") or "", xalign=0)
         title.add_css_class("ts-title")
         title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -460,9 +565,24 @@ class TabSearchWindow:
         url.add_css_class("ts-url")
         url.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        box.set_hexpand(True)
         box.append(top)
         box.append(url)
-        return box
+        if item.get("kind") != "tab":
+            return box  # only open tabs can be closed
+        # ✕ closes this tab, like Ctrl+W. Not focusable: typing stays in the search box. Its click
+        # is its own, so the row isn't opened as well.
+        close = Gtk.Button(label="✕")
+        close.add_css_class("ts-close")
+        close.set_focusable(False)
+        close.set_focus_on_click(False)
+        close.set_valign(Gtk.Align.CENTER)
+        close.set_tooltip_text("Close this tab")
+        close.connect("clicked", lambda _b: self._close_row(row))
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        outer.append(box)
+        outer.append(close)
+        return outer
 
     def _icon(self, key):
         """A 16px favicon: from the cache, or blank until the background fetch lands (blank space
@@ -521,7 +641,9 @@ class TabSearchWindow:
             self._post("/tab-search/action", item)
 
     def _close_selected_tab(self):
-        row = self.list.get_selected_row()
+        self._close_row(self.list.get_selected_row())
+
+    def _close_row(self, row):
         if row is None:
             return
         item = self._item_of.get(row)
@@ -532,14 +654,16 @@ class TabSearchWindow:
         # gets the selection (or the previous one, at the end); an emptied section loses its header.
         rows = self._result_rows()
         i = rows.index(row)
+        selected = self.list.get_selected_row() is row
         prev, nxt = row.get_prev_sibling(), row.get_next_sibling()
         del self._item_of[row]
         self.list.remove(row)
         if prev is not None and prev not in self._item_of and (nxt is None or nxt not in self._item_of):
             self.list.remove(prev)
         rows = self._result_rows()
-        if rows:
+        if rows and (selected or self.list.get_selected_row() is None):
             self._select(rows[min(i, len(rows) - 1)])
+        self.entry.grab_focus()
 
     def _post(self, path, body):
         token = self._token

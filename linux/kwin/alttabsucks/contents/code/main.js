@@ -743,15 +743,16 @@ function showTabSearch(resourceClass) {
 }
 
 // Which monitor the tab search popup opens on (the Hotkeys page's setting):
+//   "mouse"    the one the pointer is on (the default, also for anything else, e.g. "" when the
+//              bridge couldn't say)
 //   "primary"  the primary monitor. screenOrder lists the outputs in priority order (KWin sorts
 //              them by backend output priority, so Display Configuration's "Primary" is first,
 //              and the list re-sorts when that changes), while screens is in enumeration order:
 //              its first entry is not necessarily the primary.
-//   "mouse"    the one the pointer is on
 //   "browser"  the browser window's, when one is in front (browserWindow); else the pointer's
 function tabSearchOutput(mode, browserWindow) {
     if (mode === "browser" && browserWindow && browserWindow.output) return browserWindow.output;
-    if (mode === "mouse" || mode === "browser") {
+    if (mode !== "primary") {
         var underPointer = workspace.screenAt(workspace.cursorPos);
         if (underPointer) return underPointer;
     }

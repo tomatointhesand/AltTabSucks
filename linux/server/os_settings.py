@@ -5,8 +5,8 @@ whether its service is enabled (installer.sh startup-enabled). Windows keeps the
 %LOCALAPPDATA%\\AltTabSucks (Server/OsSettings.ps1).
 
   tabSearchMonitor   which monitor the tab search popup opens on:
+                       mouse     the one the mouse pointer is on (the default)
                        primary   the primary monitor (Plasma's output priority)
-                       mouse     the one the mouse pointer is on
                        browser   the browser window's, when a browser window is in front; else the
                                  mouse's
 """
@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 TAB_SEARCH_MONITORS = ("primary", "mouse", "browser")
-DEFAULTS = {"tabSearchMonitor": "primary"}
+DEFAULTS = {"tabSearchMonitor": "mouse"}
 
 
 def settings_path() -> Path:

@@ -8,13 +8,13 @@ $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("ats-settings-" + [guid]::Ne
 $path = Join-Path $dir "sub/settings.json"
 
 # ---- the file ---------------------------------------------------------------------------------
-Assert-Equal (Read-OsSettings $path).tabSearchMonitor "primary" "nothing saved yet: the primary monitor"
-Save-OsSettings @{ tabSearchMonitor = "mouse" } $path
-Assert-Equal (Read-OsSettings $path).tabSearchMonitor "mouse" "saved"
-Assert-Equal ((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).tabSearchMonitor) "mouse" "  ...as JSON (the AHK popup reads it)"
+Assert-Equal (Read-OsSettings $path).tabSearchMonitor "mouse" "nothing saved yet: the mouse's monitor"
+Save-OsSettings @{ tabSearchMonitor = "primary" } $path
+Assert-Equal (Read-OsSettings $path).tabSearchMonitor "primary" "saved"
+Assert-Equal ((Get-Content -LiteralPath $path -Raw | ConvertFrom-Json).tabSearchMonitor) "primary" "  ...as JSON (the AHK popup reads it)"
 foreach ($text in @("not json", "[1]", '{"tabSearchMonitor": "left"}')) {
     Set-Content -LiteralPath $path -Value $text
-    Assert-Equal (Read-OsSettings $path).tabSearchMonitor "primary" "a bad file gives the default: $text"
+    Assert-Equal (Read-OsSettings $path).tabSearchMonitor "mouse" "a bad file gives the default: $text"
 }
 Remove-Item -LiteralPath $dir -Recurse -Force
 

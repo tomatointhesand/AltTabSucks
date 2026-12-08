@@ -7,6 +7,7 @@
 #   linux-vm.sh stop           shut it down
 #   linux-vm.sh reboot         restart and wait until SSH answers again (it logs on by itself)
 #   linux-vm.sh reboot --keys K...  the same, restarting by pressing these keys on the desktop
+#   linux-vm.sh pointer STEP...  the pointer, in screen pixels (tests/linux/pointer.py: move:X,Y click:X,Y drag:...)
 #   linux-vm.sh reset [NAME]   stop, roll the disk back to a snapshot (default "browser"), start
 #   linux-vm.sh ssh [cmd]      a shell as tester (no cmd: interactive)
 #   linux-vm.sh root [cmd]     the same as root
@@ -154,6 +155,12 @@ case "${1:-}" in
     key)
         shift
         for k in "$@"; do monitor "sendkey $k"; sleep 0.3; done
+        ;;
+    pointer)
+        # The desktop's pointer at exact pixels (tests/linux/pointer.py: a uinput absolute pointer,
+        # as root; QEMU's monitor only sends relative motion, which Plasma accelerates).
+        shift
+        ssh -F "$SSH_CONFIG" archvm-root "modprobe uinput; python3 /home/tester/alttabsucks/tests/linux/pointer.py $*"
         ;;
     screenshot)
         out="${2:?file}"

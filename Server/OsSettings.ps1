@@ -3,8 +3,8 @@
 # The startup manager's on/off isn't stored here: it is whether its logon task exists.
 #
 #   tabSearchMonitor   which monitor the tab search popup opens on (lib/tab-search.ahk reads it):
+#                        mouse     the one the mouse pointer is on (the default)
 #                        primary   the primary monitor
-#                        mouse     the one the mouse pointer is on
 #                        browser   the browser window's, when a browser window is in front; else
 #                                  the mouse's
 
@@ -13,7 +13,7 @@ $SettingsPostHelp = 'expected {"startupManager": true|false} and/or {"tabSearchM
 
 function Read-OsSettings([string]$path) {
     # The stored settings over the defaults; unreadable or unknown values give the default.
-    $out = @{ tabSearchMonitor = "primary" }
+    $out = @{ tabSearchMonitor = "mouse" }
     try {
         $data = Get-Content -LiteralPath $path -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop
     } catch { return $out }

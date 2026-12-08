@@ -3,8 +3,8 @@
 
 ; Which monitor the tab search popup opens on, by the Hotkeys page's setting
 ; (%LOCALAPPDATA%\AltTabSucks\settings.json, Server/OsSettings.ps1):
+;   "mouse"    the one the mouse pointer is on (the default)
 ;   "primary"  the primary monitor
-;   "mouse"    the one the mouse pointer is on
 ;   "browser"  the browser window's (its centre), when a browser window is in front; else the
 ;              pointer's
 ; browserRect: {x, y, w, h} of the browser window in front, or "" when it isn't one. monitors: an
@@ -28,12 +28,28 @@ _MonitorAt(monitors, x, y) {
     return 0
 }
 
-; The setting from settings.json's text ("" when there's no file): unknown values give "primary".
+; The setting from settings.json's text ("" when there's no file): unknown values give "mouse".
 _TabSearchMonitorSetting(jsonText) {
     try {
-        mode := Json_Parse(jsonText).Get("tabSearchMonitor", "primary")
+        mode := Json_Parse(jsonText).Get("tabSearchMonitor", "mouse")
         if mode = "primary" || mode = "mouse" || mode = "browser"
             return mode
     }
-    return "primary"
+    return "mouse"
+}
+
+; The popup's client size, from tab-search-size.json's text ("" when there's none: the default),
+; kept within the work area it opens on and never below the minimum. {w, h} in the GUI's units.
+_TabSearchPopupSize(jsonText, maxW, maxH) {
+    static minW := 480, minH := 300
+    w := 780, h := 560
+    try {
+        m := Json_Parse(jsonText)
+        sw := m.Get("width", 0), sh := m.Get("height", 0)
+        if IsNumber(sw) && IsNumber(sh) && sw > 0 && sh > 0
+            w := Integer(sw), h := Integer(sh)
+    }
+    w := Max(minW, Min(w, maxW))
+    h := Max(minH, Min(h, maxH))
+    return {w: w, h: h}
 }

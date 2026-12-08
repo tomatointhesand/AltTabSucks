@@ -12,16 +12,16 @@ class StoreTestCase(unittest.TestCase):
     def test_defaults_then_saved(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sub" / "settings.json"
-            self.assertEqual(S.load(p), {"tabSearchMonitor": "primary"}, "nothing saved yet")
-            S.save({"tabSearchMonitor": "mouse"}, p)
-            self.assertEqual(S.load(p)["tabSearchMonitor"], "mouse")
+            self.assertEqual(S.load(p), {"tabSearchMonitor": "mouse"}, "nothing saved yet: the mouse's")
+            S.save({"tabSearchMonitor": "primary"}, p)
+            self.assertEqual(S.load(p)["tabSearchMonitor"], "primary")
 
     def test_bad_files_give_defaults(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "settings.json"
             for text in ("not json", "[1]", '{"tabSearchMonitor": "left"}'):
                 p.write_text(text)
-                self.assertEqual(S.load(p)["tabSearchMonitor"], "primary", text)
+                self.assertEqual(S.load(p)["tabSearchMonitor"], "mouse", text)
 
 
 class ParsePostTestCase(unittest.TestCase):

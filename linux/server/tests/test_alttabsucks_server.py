@@ -515,7 +515,7 @@ esac
         status, _, body = self.request("GET", "/settings")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(body), {"platform": "linux", "startupManager": {"enabled": False},
-                                            "tabSearchMonitor": "primary"})
+                                            "tabSearchMonitor": "mouse"})
         status, _, body = self.request("POST", "/settings", json_body={"startupManager": True})
         self.assertEqual(status, 200)
         self.assertTrue(json.loads(body)["startupManager"]["enabled"])

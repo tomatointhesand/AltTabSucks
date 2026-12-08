@@ -80,13 +80,13 @@ try {
     Check ($settings.Status -eq 200 -and $settings.Json.platform -eq "windows" -and $settings.Json.startupManager.enabled -eq $false) "  ...and GET /settings says so" ($settings.Json | ConvertTo-Json -Compress)
 
     # Where the tab search popup opens: stored in settings.json, which lib/tab-search.ahk reads.
-    Check ($settings.Json.tabSearchMonitor -eq "primary") "tab search opens on the primary monitor by default" ($settings.Json | ConvertTo-Json -Compress)
+    Check ($settings.Json.tabSearchMonitor -eq "mouse") "tab search opens on the mouse's monitor by default" ($settings.Json | ConvertTo-Json -Compress)
     $ts = Invoke-Api POST "/settings" @{ tabSearchMonitor = "browser" }
     $stored = Get-Content "$env:LOCALAPPDATA\AltTabSucks\settings.json" -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
     Check ($ts.Status -eq 200 -and $ts.Json.tabSearchMonitor -eq "browser" -and $stored.tabSearchMonitor -eq "browser") `
         "  ...POST /settings stores another choice" "$($ts.Status) $($ts.Json | ConvertTo-Json -Compress)"
     Check ((Invoke-Api POST "/settings" @{ tabSearchMonitor = "left" }).Status -eq 400) "  ...and refuses one it doesn't know"
-    Invoke-Api POST "/settings" @{ tabSearchMonitor = "primary" } | Out-Null
+    Invoke-Api POST "/settings" @{ tabSearchMonitor = "mouse" } | Out-Null
 
     # Switched on (the Hotkeys page's settings switch; the page itself is driven further down).
     $on = Invoke-Api POST "/settings" @{ startupManager = $true }
@@ -363,6 +363,25 @@ try {
     $d = Drive-TabSearch @("open", "type:debugtabs", "read", "key:{Enter}")
     Check ($d.Rows.Count -ge 1) "the closed tab is offered under Recently closed" ($d.Rows -join " | ")
     Check (Wait-Until { (Get-AllTabUrls) -match "debugtabs" } 10) "  ...and Enter restores it" ((Get-AllTabUrls) -join " | ")
+
+    # The mouse: an open tab's ✕ closes it (and only it), a single click opens a result.
+    $d = Drive-TabSearch @("open", "type:debugtabs", "click:x", "read")
+    Check ($d.Popup[-1] -eq "open" -and $d.Rows.Count -eq 0 -and -not $d.Errors) "a tab's ✕ in the popup closes it and keeps the popup open" "$($d.Errors) $($d.Popup -join ',') rows: $($d.Rows -join ' | ')"
+    Check (Wait-Until { -not ((Get-AllTabUrls) -match "debugtabs") } 10) "  ...in Edge too" ((Get-AllTabUrls) -join " | ")
+    Start-OnDesktop $Ahk "`"$Here\press.ahk`" `"$Work\esc.txt`" `"{Esc}`" `"AutoHotkey64.exe`"" | Out-Null
+    Start-Sleep -Seconds 3
+    $d = Drive-TabSearch @("open", "type:debugtabs", "click:title")
+    Check ($d.Popup[-1] -eq "closed" -and -not $d.Errors) "a single click opens a result" "$($d.Errors) $($d.Popup -join ',')"
+    Check (Wait-Until { (Get-AllTabUrls) -match "debugtabs" } 10) "  ...restoring that closed tab" ((Get-AllTabUrls) -join " | ")
+
+    # Its size: dragged bigger, kept for the next time.
+    Remove-Item "$env:LOCALAPPDATA\AltTabSucks\tab-search-size.json" -ErrorAction SilentlyContinue
+    $d = Drive-TabSearch @("open", "size", "resize:120,60", "size", "key:{Esc}", "open", "size", "key:{Esc}")
+    $sizes = @(Get-Content (Join-Path $Work "tab-search.txt") | Where-Object { $_ -like "size=*" } | ForEach-Object { $_.Substring(5) })
+    $grown = if ($sizes.Count -ge 2) { $a = $sizes[0] -split "x"; $b = $sizes[1] -split "x"; ([int]$b[0] - [int]$a[0]) -ge 100 -and ([int]$b[1] - [int]$a[1]) -ge 40 } else { $false }
+    Check ($sizes.Count -eq 3 -and $grown) "the popup can be made bigger" ($sizes -join " -> ")
+    Check ($sizes.Count -eq 3 -and $sizes[2] -eq $sizes[1]) "  ...and opens at that size next time" ($sizes -join " -> ")
+    Check ((Get-Content "$env:LOCALAPPDATA\AltTabSucks\tab-search-size.json" -Raw -ErrorAction SilentlyContinue) -match '"width"') "  ...kept in tab-search-size.json"
 
     Check (Wait-Until { (Invoke-Api GET "/favicon?key=localhost%3A9876%2Fhotkeys-ui").Status -eq 200 } 15) "the extension uploads favicons for the popup"
 

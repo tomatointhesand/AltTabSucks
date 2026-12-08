@@ -234,8 +234,8 @@
         <div class="setting-desc" id="tabSearchMonitorDesc">Which display the tab search popup appears on.</div>
       </div>
       <select id="tabSearchMonitor" aria-describedby="tabSearchMonitorDesc">
-        <option value="primary">The primary display</option>
         <option value="mouse">The display the mouse is on</option>
+        <option value="primary">The primary display</option>
         <option value="browser">The browser's display, when a browser window is in front (else the mouse's)</option>
       </select>
     </div>
@@ -1109,7 +1109,7 @@ function showSettings(settings) {
   const on = !!(settings.startupManager && settings.startupManager.enabled);
   startupSwitch.checked = on;
   document.getElementById("startupManagerState").textContent = on ? "On" : "Off";
-  tabSearchMonitorSelect.value = settings.tabSearchMonitor || "primary";
+  tabSearchMonitorSelect.value = settings.tabSearchMonitor || "mouse";
 }
 
 async function loadSettings() {

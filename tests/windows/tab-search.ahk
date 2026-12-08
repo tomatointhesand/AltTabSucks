@@ -4,6 +4,12 @@
 ;   type:<text>    set the search box's text (fires the same change event as typing)
 ;   key:<keys>     press keys (Send syntax) while the popup is in front, e.g. key:{Down}, key:^w
 ;   read           log the list's rows ("row=<title>`t<address>")
+;   click:title    click the first result row's title with the mouse (a single click opens it)
+;   click:x        click the first result row's ✕ (closes that tab)
+;                  Both move down the list a few pixels at a time from its top (past the section
+;                  header) until the click does something: the popup closes, or a row goes.
+;   size           log the popup's client size ("size=<w>x<h>")
+;   resize:<dw>,<dh>  make the popup that much bigger, as dragging its frame would
 ;   wait:<ms>      pause
 ; Logs "popup=open|closed" after every step, and "error=..." if a step can't run.
 
@@ -48,6 +54,16 @@ for step in A_Args {
             } catch as e {
                 Log("error=can't read the list: " e.Message)
             }
+        case "click":
+            ClickFirstRow(arg)
+        case "size":
+            WinGetClientPos(, , &cw, &ch, popup)
+            Log("size=" cw "x" ch)
+        case "resize":
+            d := StrSplit(arg, ",")
+            WinGetPos(&wx, &wy, &ww, &wh, popup)
+            WinMove(, , ww + d[1], wh + d[2], popup)
+            Sleep(1200)  ; the popup keeps the size 400 ms after the last change
         case "wait":
             Sleep(Integer(arg))
     }
@@ -55,3 +71,27 @@ for step in A_Args {
 }
 Log("done")
 ExitApp(0)
+
+ClickFirstRow(which) {
+    WinActivate(popup), WinWaitActive(popup, , 3)
+    ControlGetPos(&lx, &ly, &lw, &lh, "SysListView321", popup)
+    x := which = "x" ? lx + lw - 24 - 18 : lx + 80  ; the ✕ column sits left of a scroll bar's room
+    before := RowCount()
+    CoordMode("Mouse", "Client")
+    y := ly + 4
+    while y < ly + 140 {
+        Click(x, y)
+        Sleep(400)
+        if !WinExist(popup) || RowCount() < before {
+            Log("clicked=" which " at y+" (y - ly))
+            return
+        }
+        y += 6
+    }
+    Log("error=clicking " which " did nothing")
+}
+
+RowCount() {
+    try return ListViewGetContent("Count", "SysListView321", popup)
+    return -1
+}

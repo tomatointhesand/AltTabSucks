@@ -24,8 +24,22 @@ AssertEq(_TabSearchMonitorFor("mouse", "", -10, -10, MONS, PRIMARY), 2, "a point
 AssertEq(_MonitorAt(MONS, 1920, 0), 2, "an edge belongs to the monitor that starts there")
 
 AssertEq(_TabSearchMonitorSetting('{"tabSearchMonitor": "browser"}'), "browser", "the setting from settings.json")
-AssertEq(_TabSearchMonitorSetting(""), "primary", "  ...no file: the primary")
-AssertEq(_TabSearchMonitorSetting("not json"), "primary", "  ...an unreadable one too")
-AssertEq(_TabSearchMonitorSetting('{"tabSearchMonitor": "left"}'), "primary", "  ...an unknown value too")
+AssertEq(_TabSearchMonitorSetting(""), "mouse", "  ...no file: the mouse's")
+AssertEq(_TabSearchMonitorSetting("not json"), "mouse", "  ...an unreadable one too")
+AssertEq(_TabSearchMonitorSetting('{"tabSearchMonitor": "left"}'), "mouse", "  ...an unknown value too")
+
+; ---- the popup's size ---------------------------------------------------------------------------
+s := _TabSearchPopupSize("", 2000, 1200)
+AssertEq(s.w "x" s.h, "780x560", "no size saved: the default")
+s := _TabSearchPopupSize('{"width": 1100, "height": 700}', 2000, 1200)
+AssertEq(s.w "x" s.h, "1100x700", "the saved size")
+s := _TabSearchPopupSize('{"width": 3000, "height": 2000}', 1800, 1000)
+AssertEq(s.w "x" s.h, "1800x1000", "  ...made to fit a smaller monitor")
+s := _TabSearchPopupSize('{"width": 100, "height": 50}', 1800, 1000)
+AssertEq(s.w "x" s.h, "480x300", "  ...never below the minimum")
+s := _TabSearchPopupSize('not json', 1800, 1000)
+AssertEq(s.w "x" s.h, "780x560", "  ...an unreadable file: the default")
+s := _TabSearchPopupSize('{"width": "wide", "height": 5}', 1800, 1000)
+AssertEq(s.w "x" s.h, "780x560", "  ...nonsense: the default")
 
 AssertDone()

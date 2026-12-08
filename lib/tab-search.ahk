@@ -7,18 +7,20 @@
 ; this file shows the list and brings the right browser window forward, the same way FocusTab does.
 ;
 ; Keys: type to filter, Up/Down select (the top result after each keystroke; they wrap around at
-; the ends), Enter goes there,
-; Ctrl+W closes the selected open tab, Esc (or clicking elsewhere) closes the popup.
+; the ends), Enter or a single click goes there,
+; Ctrl+W or an open tab's ✕ closes that tab, Esc (or clicking elsewhere) closes the popup.
+; Dragging its edges resizes it; the size is kept in %LOCALAPPDATA%\AltTabSucks\tab-search-size.json.
 ; Chromium-based browsers only for now.
 
-global _tsGui := 0, _tsLV := 0, _tsEdit := 0
+global _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsHint := 0
+global _tsShownSize := ""      ; "WxH" it opened at: a Size event that changes it is a user's drag
 global _tsItems := []          ; one per ListView row, in row order
 global _tsCaption := ""        ; title of the window in front when opened ("" if not a browser)
 global _tsIcons := Map()       ; iconKey -> ImageList index (shared image list, kept across popups)
 global _tsImageList := 0
 
 ShowTabSearch() {
-    global _tsGui, _tsLV, _tsEdit, _tsCaption
+    global _tsGui, _tsLV, _tsEdit, _tsCaption, _tsHint, _tsShownSize
     if CHROMIUM_EXE = "" {
         ShowTextGui("Tab search", "Tab search works with Chromium-based browsers (Brave, Chrome, Edge, Vivaldi, Opera) for now.", 600, 5)
         return
@@ -31,31 +33,91 @@ ShowTabSearch() {
     _tsCaption := WinActive("ahk_class Chrome_WidgetWin_1 ahk_exe " _chromiumExe) ? WinGetTitle("A") : ""
 
     isDark := _SwitcherIsDark()
-    g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow", "AltTabSucks_TabSearch")
+    ; +Resize with no caption: a frame to drag. The size it's left at is kept (_TabSearchSized).
+    g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Resize +MinSize480x300", "AltTabSucks_TabSearch")
     g.SetFont("s12", "Segoe UI")
     g.MarginX := 10, g.MarginY := 10
     edit := g.AddEdit("xm ym w760 h32")
     ; +0x40 LVS_SHAREIMAGELISTS: the favicon image list outlives this popup. +0x8 LVS_SHOWSELALWAYS.
-    lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40", ["Title", "Address"])
+    ; The third column is an open tab's ✕.
+    lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40", ["Title", "Address", ""])
     g.SetFont("s9 c" (isDark ? "8A8A8A" : "707070"), "Segoe UI")
-    g.AddText("xm y+4 w760", "↑↓ select   Enter open   Ctrl+W close tab   Esc cancel")
+    hint := g.AddText("xm y+4 w760", "↑↓ select   Enter or click open   ✕ or Ctrl+W close tab   Esc cancel   drag an edge to resize")
     _ApplySwitcherTheme(g, edit, lv, isDark)
     lv.SetImageList(_TabSearchImageList(), 1)
-    lv.ModifyCol(1, 470), lv.ModifyCol(2, 260)
     LvEnableGroups(lv)  ; section headers
 
-    _tsGui := g, _tsLV := lv, _tsEdit := edit
+    _tsGui := g, _tsLV := lv, _tsEdit := edit, _tsHint := hint
     edit.OnEvent("Change", (*) => _TabSearchRefresh())
-    lv.OnEvent("DoubleClick", (*) => _TabSearchChoose())
+    lv.OnNotify(-2, _TabSearchClick)  ; NM_CLICK: a single click opens, on ✕ closes the tab
     g.OnEvent("Escape", (*) => _TabSearchClose())
+    g.OnEvent("Size", _TabSearchSized)
     _TabSearchRefresh()
 
-    ; Centered on the monitor the Hotkeys page's setting picks (_TabSearchMonitor).
+    ; Centered on the monitor the Hotkeys page's setting picks (_TabSearchMonitor), at the size
+    ; it was left at (fitted to that monitor).
     MonitorGetWorkArea(_TabSearchMonitor(), &l, &t, &r, &b)
-    g.Show("Hide")
+    text := ""
+    try text := FileRead(_TabSearchSizeFile(), "UTF-8")
+    s := _TabSearchPopupSize(text, (r - l) * 96 // A_ScreenDPI - 40, (b - t) * 96 // A_ScreenDPI - 40)
+    _TabSearchLayout(s.w, s.h)
+    _tsShownSize := s.w "x" s.h  ; before showing: opening isn't a drag (_TabSearchSized)
+    g.Show("Hide w" s.w " h" s.h)
     g.GetPos(, , &w, &h)
     g.Show("x" (l + (r - l - w) // 2) " y" (t + (b - t - h) // 3))
     edit.Focus()
+}
+
+_TabSearchSizeFile() => EnvGet("LOCALAPPDATA") "\AltTabSucks\tab-search-size.json"
+
+; Lays the popup out for a client size (in the GUI's DPI-scaled units).
+_TabSearchLayout(w, h) {
+    if !_tsGui
+        return
+    inner := w - 20
+    _tsEdit.Move(10, 10, inner, 32)
+    _tsLV.Move(10, 48, inner, h - 48 - 30)
+    _tsHint.Move(10, h - 24, inner, 18)
+    ; Title and address share the room left by the ✕ column and a vertical scroll bar.
+    room := inner - 36 - 24
+    _tsLV.ModifyCol(1, room * 64 // 100), _tsLV.ModifyCol(2, room - room * 64 // 100), _tsLV.ModifyCol(3, "36 Center")
+}
+
+; The window was resized (dragged by its frame, or opened): lay it out, and keep the size a
+; moment after the dragging stops.
+_TabSearchSized(g, minMax, *) {
+    if !_tsGui || minMax = -1
+        return
+    g.GetClientPos(, , &w, &h)
+    _TabSearchLayout(w, h)
+    if w "x" h != _tsShownSize
+        SetTimer(_TabSearchSaveSize, -400)
+}
+
+_TabSearchSaveSize() {
+    if !_tsGui
+        return
+    _tsGui.GetClientPos(, , &w, &h)
+    global _tsShownSize := w "x" h
+    try {
+        DirCreate(EnvGet("LOCALAPPDATA") "\AltTabSucks")
+        f := FileOpen(_TabSearchSizeFile(), "w", "UTF-8-RAW")
+        f.Write('{"width": ' w ', "height": ' h '}')
+        f.Close()
+    }
+}
+
+; NM_CLICK on the list: a single click opens that row; on an open tab's ✕ (the third column) it
+; closes the tab. Deferred: the popup can't be destroyed inside its own list's notification.
+_TabSearchClick(lv, lParam) {
+    row := NumGet(lParam, A_PtrSize * 3, "Int") + 1          ; NMITEMACTIVATE.iItem
+    col := NumGet(lParam, A_PtrSize * 3 + 4, "Int")           ; .iSubItem (0 = the title)
+    if row < 1 || row > _tsItems.Length
+        return
+    if col = 2 && _tsItems[row].kind = "tab"
+        SetTimer(() => (_TabSearchCloseTab(row), _tsEdit && _tsEdit.Focus()), -1)
+    else
+        SetTimer(() => _TabSearchChoose(row), -1)
 }
 
 ; The monitor for the popup: the primary, the mouse pointer's, or the browser window's when one is
@@ -85,11 +147,11 @@ _TabSearchMonitor() {
 }
 
 _TabSearchClose() {
-    global _tsGui, _tsLV, _tsEdit, _tsItems
+    global _tsGui, _tsLV, _tsEdit, _tsItems, _tsHint
     if !_tsGui
         return
     g := _tsGui
-    _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsItems := []
+    _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsItems := [], _tsHint := 0
     g.Destroy()
 }
 
@@ -147,7 +209,7 @@ _TabSearchRefresh() {
             item := { kind: f[2], profile: f[3], windowId: f[4], tabId: f[5], sessionId: f[6], iconKey: f[7],
                       live: f[8], title: f[9], url: f[10], group: group }
             title := (showProfile ? "[" item.profile "] " : "") (item.title != "" ? item.title : item.url)
-            row := lv.Add("Icon" _TabSearchIcon(item.iconKey), title, item.url)
+            row := lv.Add("Icon" _TabSearchIcon(item.iconKey), title, item.url, item.kind = "tab" ? "✕" : "")
             LvSetGroup(lv, row, group)
             _tsItems.Push(item)
         }
@@ -242,8 +304,8 @@ _TabSearchSelected() {
     return row && row <= _tsItems.Length ? _tsItems[row] : 0
 }
 
-_TabSearchChoose() {
-    item := _TabSearchSelected()
+_TabSearchChoose(row := 0) {
+    item := row ? (row <= _tsItems.Length ? _tsItems[row] : 0) : _TabSearchSelected()
     if !item
         return
     _TabSearchClose()
@@ -281,10 +343,12 @@ _TabSearchActivate(hwnd, label) {
     ShowProfileToast(hwnd, label, SampleTitlebarColor(hwnd))
 }
 
-_TabSearchCloseTab() {
+_TabSearchCloseTab(row := 0) {
     global _tsItems
-    row := _tsLV.GetNext(0, "F")
-    item := _TabSearchSelected()
+    if !_tsGui
+        return
+    row := row ? row : _tsLV.GetNext(0, "F")
+    item := row && row <= _tsItems.Length ? _tsItems[row] : 0
     if !item || item.kind != "tab"
         return  ; only open tabs can be closed
     _TabSearchAction({ kind: "close", profile: item.profile, tabId: item.tabId })
