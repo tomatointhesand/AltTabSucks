@@ -22,6 +22,9 @@ try FileDelete(out)
 Log(line) => AppendSafely(line "`n", out)
 popup := "AltTabSucks_TabSearch ahk_class AutoHotkeyGUI"
 SetTitleMatchMode(3)  ; exact title
+; A step that throws is a failed step, not an error dialog left on the VM's desktop: log it and
+; finish, so e2e reads the error (and "done") at once instead of waiting out its timeout.
+OnError((e, *) => (Log("error=" e.Message " (" e.What ")"), Log("popup=" (WinExist(popup) ? "open" : "closed")), Log("done"), ExitApp(1)))
 
 ; SendLevel 1: the popup's keys are AltTabSucks hotkeys, which ignore level-0 input from other scripts.
 SendLevel(1)
@@ -33,13 +36,22 @@ for step in A_Args {
     arg := colon ? SubStr(step, colon + 1) : ""
     switch name {
         case "open":
-            SendEvent("!a")
-            if !WinWait(popup, , 10) {
+            ; Up to three tries: the popup closes when it loses focus, and a window the previous
+            ; step brought forward (Enter switching Edge to a tab) can take focus a moment late.
+            loop 3 {
+                SendEvent("!a")
+                if !WinWait(popup, , 10)
+                    continue
+                WinWaitActive(popup, , 3)
+                Sleep(500)
+                if WinExist(popup)
+                    break
+                Log("retry=the popup closed again right after opening")
+            }
+            if !WinExist(popup) {
                 Log("error=popup didn't open")
                 break
             }
-            WinWaitActive(popup, , 3)
-            Sleep(500)
         case "type":
             ControlSetText(arg, "Edit1", popup)
             Sleep(700)

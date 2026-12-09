@@ -519,7 +519,9 @@ blankRow = () => [...document.querySelectorAll(".binding")].find(r => inputs(r).
     { type: "tabFocus", title: "Imported tab", key: "Ctrl+Alt+Shift+F11", profileName: "No such profile",
       urlPatterns: ["example.com"], openUrl: "https://example.com", enabled: true },
     { type: "tabSearch", title: "Imported search", key: taken.key, enabled: true },
-    exported.bindings[0],
+    // one already here: any but the hotkeys the rows above add or replace (the page is sorted by
+    // key, so the first row is no safe pick)
+    exported.bindings.find((b) => b.key !== taken.key && b.key !== "Ctrl+Alt+Shift+F11"),
     { type: "bogus", title: "Nope", key: "F1" },
   ] };
   const input = document.getElementById("importFile");

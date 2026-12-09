@@ -111,7 +111,7 @@
   .field.fixed select, .field.fixed input { width: auto; }
   /* Fixed pixel widths (not content-sized, unlike plain .field.fixed above) so a group-header
      placeholder/label cell lines up with its data-row counterpart even though the data-row
-     one's actual content (drag handle glyph / badge text / a <select>'s own rendered width)
+     one's actual content (badge text / a <select>'s own rendered width)
      doesn't have a natural width of its own to match against. Previously this relied on a
      descendant selector (.field.fixed select { min-width: 160px }) instead of a shared class —
      that broke the header specifically, since a header cell holding just a <label> has no
@@ -127,9 +127,6 @@
   .field.spacer-badge { flex: 0 0 34px; }
   .field.select-col { flex: 0 0 160px; } /* any per-type Profile column (a <select>, like Type used to be) */
   .field.spacer-remove { flex: 0 0 34px; margin-left: auto; } /* stays at the right edge on rows with no .wide column */
-  /* Not wrapped in .field at all (see the drag handle's own render calls), so no .field.fixed
-     to out-specify — a bare selector is fine here. */
-  .spacer-handle { flex: 0 0 20px; }
   .badge-box { padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; font-weight: 600; color: var(--text-dim); text-align: center; }
   .badge-box:hover { border-color: var(--accent); color: var(--text); }
   /* Dims the whole row (badge included) rather than exempting the badge from the dimming —
@@ -140,10 +137,6 @@
   .remove-btn { padding: 6px 10px; font-size: 12px; }
   /* No longer pinned to a card corner (there's no card now, just a bottom-border divider row)
      — it's an ordinary leading cell in the row's own flex flow, same as the badge next to it. */
-  .drag-handle { font-size: 11px; line-height: 1; color: var(--text-dim); cursor: grab; user-select: none; text-align: center; }
-  .drag-handle:hover { color: var(--text); }
-  .drag-handle:active { cursor: grabbing; }
-  .binding.dragging { opacity: 0.4; }
   .status { font-size: 13px; margin-top: 10px; min-height: 18px; white-space: pre-line; }
   .status.ok { color: var(--ok); }
   .status.err { color: var(--err); }
@@ -334,7 +327,6 @@ let bindings = [];
 let currentPlatform = "linux"; // GET /hotkeys-config's platform (Linux' server doesn't send one)
 let fileHash = null;   // from GET /hotkeys-config, posted back so a save can't clobber a hand edit
 let sourceFile = "hotkeys.js";
-let draggedIndex = null; // set by a drag-handle's dragstart, read by another binding's drop
 
 function el(tag, attrs, children) {
   const e = document.createElement(tag);
@@ -714,6 +706,28 @@ function keyIdentity(key) {
   return parts.length ? parts.slice(0, -1).sort().concat(parts[parts.length - 1]).join("+") : "";
 }
 
+// The key without its modifiers: "Ctrl+Alt+Shift+M" -> "M".
+function baseKey(key) {
+  const parts = (key || "").split(/\+(?=.)/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "";
+}
+
+// Each category's rows in key order, ignoring the modifiers (F2 before F10, letters in any case
+// together), so the list is easy to scan: same key, fewer modifiers first, then title; no key last.
+// Applied when the page loads, which includes the reload after a save, so a row added or
+// imported stays at the bottom until then instead of jumping while you set its key. Saving posts
+// this order, so the file ends up sorted too.
+const KEY_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+function sortBindings(list) {
+  return list.slice().sort((a, b) => {
+    const ka = baseKey(a.key), kb = baseKey(b.key);
+    if (!ka !== !kb) return ka ? -1 : 1;
+    const mods = (k) => keyIdentity(k).split("+").length;
+    return KEY_ORDER.compare(ka, kb) || mods(a.key) - mods(b.key) ||
+      KEY_ORDER.compare(keyIdentity(a.key), keyIdentity(b.key)) || KEY_ORDER.compare(a.title || "", b.title || "");
+  });
+}
+
 // Another enabled binding with this binding's key, or null. Saving drops the second enabled
 // hotkey on a key, so a disabled one on a taken key (as starter hotkeys are added when their key
 // is taken) can't simply be switched on.
@@ -846,7 +860,7 @@ function newBindingOfType(type) {
 }
 
 function renderBindingRow(binding, localIndex) {
-  const index = bindings.indexOf(binding); // real position in `bindings` — what save/drag/remove all key off
+  const index = bindings.indexOf(binding); // real position in `bindings` — what save/remove key off
   const group = GROUP_BY_TYPE[binding.type];
   const row = el("div", { class: "binding" + (binding.enabled === false ? " disabled" : "") });
 
@@ -856,41 +870,6 @@ function renderBindingRow(binding, localIndex) {
   }, [`#${localIndex + 1}`]);
   badgeBox.addEventListener("click", () => {
     binding.enabled = binding.enabled === false; // false -> true, true/undefined -> false
-    renderAll();
-  });
-
-  // Native HTML5 drag-and-drop, restricted to this one small handle rather than the whole row
-  // (draggable="true" on the row would turn ordinary text selection inside its inputs into an
-  // accidental drag). dragover/drop still listen on the *row* below, not the handle — the user
-  // drops wherever the mouse ends up, not necessarily on another handle. Reordering only makes
-  // sense within the same group — a binding's type is only changeable in place when its group
-  // has a Mode dropdown (built below), and dropping across two *different* groups' rows has no
-  // such control to fall back on either, so it would just silently do nothing visible; guarded
-  // out here instead of leaving that dead end for the user to find.
-  const dragHandle = el("div", { class: "drag-handle spacer-handle", draggable: "true", title: "Drag to reorder within this group" }, ["⋮⋮"]);
-  dragHandle.addEventListener("dragstart", (e) => {
-    draggedIndex = index;
-    e.dataTransfer.effectAllowed = "move";
-    e.dataTransfer.setData("text/plain", String(index)); // Firefox requires setData to actually start a drag
-    row.classList.add("dragging");
-  });
-  dragHandle.addEventListener("dragend", () => {
-    draggedIndex = null;
-    row.classList.remove("dragging");
-  });
-  row.addEventListener("dragover", (e) => {
-    if (draggedIndex === null || GROUP_BY_TYPE[bindings[draggedIndex].type] !== group) return;
-    e.preventDefault(); // required for drop to fire at all
-    e.dataTransfer.dropEffect = "move";
-  });
-  row.addEventListener("drop", (e) => {
-    if (draggedIndex === null || GROUP_BY_TYPE[bindings[draggedIndex].type] !== group) return;
-    e.preventDefault(); // even for a same-row no-op drop below — otherwise the browser's
-                         // default handling of the dragstart's text/plain payload can kick in
-    if (draggedIndex === index) return;
-    const [moved] = bindings.splice(draggedIndex, 1);
-    bindings.splice(index, 0, moved);
-    draggedIndex = null;
     renderAll();
   });
 
@@ -906,7 +885,6 @@ function renderBindingRow(binding, localIndex) {
   const removeBtn = el("button", { class: "danger remove-btn", type: "button", title: "Remove this hotkey" }, ["✕"]);
   removeBtn.addEventListener("click", () => { bindings.splice(index, 1); renderAll(); });
 
-  row.appendChild(dragHandle);
   // spacer-badge/select-col go on the *wrapper* here, not the button/select itself — a
   // fixed-width flex class means something different depending on which flex container it's in
   // (main-axis is horizontal in .binding/.group-header, but vertical inside .field's own column
@@ -934,7 +912,6 @@ function renderBindingRow(binding, localIndex) {
 // this, every grow column in the header sat visibly wider than its input below it.
 function renderGroupHeader(group) {
   const header = el("div", { class: "group-header" });
-  header.appendChild(el("div", { class: "spacer-handle" }));
   header.appendChild(field(null, null, "fixed spacer-badge"));
   if (group.modeOptions) header.appendChild(field("Mode", null, "fixed select-col"));
   (TYPE_COLUMNS[group.defaultType] || []).forEach((col) => {
@@ -1058,7 +1035,7 @@ async function load(after) {
       apiGet("/hotkeys-config"),
     ]);
     profiles = profilesResult;
-    bindings = configResult.bindings || [];
+    bindings = sortBindings(configResult.bindings || []);
     fileHash = configResult.fileHash || null;
     sourceFile = configResult.sourceFile || sourceFile;
     currentPlatform = configResult.platform || "linux";

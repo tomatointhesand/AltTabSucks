@@ -552,7 +552,7 @@ def rewrite_hotkeys_js(text: str, posted: list, browser_resource_class: str = ""
 
     # Which statement each kept binding takes. The first binding naming a slot claims it (a
     # duplicated row arrives with its original's slot too); within a section the claimed slots are
-    # handed out in the posted order, which is how a drag-reorder moves statements.
+    # handed out in the posted order, which is how the page's sorted order reaches the file.
     claimed, placed, group_slots = set(), [], {}
     for b, js in kept:
         slot = b.get("slot")

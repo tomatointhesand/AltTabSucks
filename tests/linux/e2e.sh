@@ -233,7 +233,9 @@ print(dict(left=d['pos'][0], top=d['pos'][1], width=d['outer'][0], height=d['out
     { type: "tabFocus", title: "Imported tab", key: "Ctrl+Alt+Shift+F11", profileName: "No such profile",
       urlPatterns: ["example.com"], openUrl: "https://example.com", enabled: true },
     { type: "tabSearch", title: "Imported search", key: gmail.key, enabled: true },
-    exported.bindings[0],
+    // one already here: any but the hotkeys the rows above add or replace (the page is sorted by
+    // key, so the first row is no safe pick)
+    exported.bindings.find((b) => b.key !== gmail.key && b.key !== "Ctrl+Alt+Shift+F11"),
     { type: "bogus", title: "Nope", key: "F1" },
   ] };
   const input = document.getElementById("importFile");
@@ -256,6 +258,14 @@ print(dict(left=d['pos'][0], top=d['pos'][1], width=d['outer'][0], height=d['out
   document.getElementById("save").click();
   for (let i = 0; i < 40 && !/^Saved/.test(status()); i++) await sleep(250);
   out.saveStatus = status();
+  // Each category in key order ignoring the modifiers, after the reload a save does too (the
+  // imported hotkey took its place by key), and no drag handles to reorder with.
+  const base = (k) => (k || "").split(/\+(?=.)/).filter(Boolean).pop() || "";
+  const inOrder = (list) => list.every((b, i) => i === 0 || !base(b.key) ||
+    base(list[i - 1].key).localeCompare(base(b.key), undefined, { numeric: true, sensitivity: "base" }) <= 0);
+  out.sortedGroups = GROUPS.filter((g) => !inOrder(bindings.filter((b) => g.types.includes(b.type)))).map((g) => g.key);
+  out.groupsChecked = GROUPS.filter((g) => bindings.filter((b) => g.types.includes(b.type)).length > 1).length;
+  out.dragHandles = document.querySelectorAll("[draggable=true]").length;
   return out;
 })()
 JS
@@ -268,6 +278,7 @@ JS
     check "  ...a profile that isn't here becomes the first one" test "$(ie "'No such profile' in d['importStatus']")" = True
     check "  ...a file from Windows is refused" test "$(ie "'only be imported there' in d['windowsStatus'] and d['unchanged']")" = True
     check "  ...and Save writes the imported hotkeys to hotkeys.js" eval "ie \"d['saveStatus']\" | grep -q '^Saved' && vm \"grep -q 'Imported tab' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js\""
+    check "the Hotkeys page lists each category by key, ignoring the modifiers" test "$(ie "d['sortedGroups'] == [] and d['groupsChecked'] > 0 and d['dragHandles'] == 0")" = True
     vm "pkill -f 'user-data-dir=/tmp/e2[e]-cdp'; true"
 
     # ---- startup manager: a run like the one at logon --------------------------------------------
