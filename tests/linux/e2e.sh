@@ -124,40 +124,18 @@ if [ "$PHASE" = main ]; then
     "$V" screenshot "$SHOTS/hotkeys.png"
     vm 'pkill -x kate; pkill -x dolphin; true'
 
-    # ---- blackout (linux/blackout) ------------------------------------------------------------------
+    # ---- blackout (linux/blackout): every monitor off until a key, like the idle screen-off -------
+    # monitors_are MODE: every monitor's DPMS mode (dpms.py show, in the session) is MODE.
+    monitors_are() { local out; out=$(desk "python3 ~/alttabsucks/linux/blackout/dpms.py show") || return 1
+                     [ -n "$out" ] && ! grep -qv $'\t'"$1"'$' <<<"$out"; }
     check "the starter set has the blackout hotkey" vm "grep -q 'Ctrl+Alt+Shift+Escape.*blackout();' ~/alttabsucks/linux/kwin/alttabsucks/contents/code/hotkeys.js"
-    vm 'rm -f ~/.config/alttabsucks/blackout.json'
+    check "the monitors are on to begin with" monitors_are on
     "$V" key ctrl-alt-shift-esc
-    check "Ctrl+Alt+Shift+Escape opens the blackout chooser" wait_for 15 vm "pgrep -f '[b]lackout/blackout.py' >/dev/null"
-    sleep 1.5
-    "$V" screenshot "$SHOTS/blackout-chooser.png"
-    sleep 6  # its countdown starts it by itself
-    "$V" screenshot "$SHOTS/blackout.png"
-    check "  ...which remembers what it started with" vm "grep -q '\"black\"' ~/.config/alttabsucks/blackout.json"
-    check "  ...and blacks the screen out, all of it" python3 -c "
-import sys, zlib, struct
-d = open(sys.argv[1], 'rb').read()
-w, h = struct.unpack('>II', d[16:24])
-raw = b''.join(d[i + 8:i + 8 + struct.unpack('>I', d[i:i + 4])[0]] for i in range(8, len(d)) if d[i + 4:i + 8] == b'IDAT')
-px = zlib.decompress(raw)
-assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
-" "$SHOTS/blackout.png"
+    check "Ctrl+Alt+Shift+Escape turns every monitor off" wait_for 15 monitors_are off
+    sleep 2
+    check "  ...and they stay off" monitors_are off
     "$V" key a
-    check "  ...and a key press takes it away" wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\""
-    "$V" key ctrl-alt-shift-esc
-    sleep 1.5
-    "$V" key ret
-    sleep 1.5
-    "$V" screenshot "$SHOTS/blackout-enter.png"
-    check "  ...Enter starts it without waiting for the countdown" python3 -c "
-import sys, zlib, struct
-d = open(sys.argv[1], 'rb').read()
-raw = b''.join(d[i + 8:i + 8 + struct.unpack('>I', d[i:i + 4])[0]] for i in range(8, len(d)) if d[i + 4:i + 8] == b'IDAT')
-px = zlib.decompress(raw)
-assert max(px) < 16 or sum(px) / len(px) < 2, 'not black'
-" "$SHOTS/blackout-enter.png"
-    "$V" key a
-    wait_for 10 eval "! vm \"pgrep -f '[b]lackout/blackout.py' >/dev/null\"" || true
+    check "  ...until a key press wakes them" wait_for 10 monitors_are on
 
     # ---- admin menu (linux/adminmenu): Meta+X like Windows' Win+X --------------------------------
     # Its power list's Restart (Meta+X, U, R) is what reboots the VM for the logon phase.

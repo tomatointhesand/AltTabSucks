@@ -383,9 +383,8 @@ class Bridge(dbus.service.Object):
 
     @dbus.service.method(INTERFACE, in_signature="s", out_signature="")
     def ToggleBlackout(self, desktop_json):
-        # blackout hotkeys: its chooser, or take the blackout away (linux/blackout/blackout.py is
-        # single-instance: a second launch hands over to it). desktop_json: main.js's report of
-        # fullscreen windows and the active monitor.
+        # blackout hotkeys: every monitor off now (linux/blackout/blackout.py). desktop_json is
+        # left over from when it opened a chooser, and ignored.
         argv = [sys.executable, str(Path(__file__).resolve().parents[1] / "blackout" / "blackout.py"),
                 "--desktop", str(desktop_json)]
         try:

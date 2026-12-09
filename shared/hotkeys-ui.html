@@ -295,9 +295,9 @@ const GROUPS = [
   { key: "splitTab", title: "Split browser tab into new window", types: ["splitTab"], defaultType: "splitTab" },
   { key: "mergeTabs", title: "Merge browser windows", types: ["mergeTabs"], defaultType: "mergeTabs" },
   { key: "tabSearch", title: "Search browser tabs", types: ["tabSearch"], defaultType: "tabSearch" },
-  // Blackout (linux/blackout): a black overlay on every monitor until a key or the mouse. Linux
-  // only for now: applyPlatform takes it out on Windows.
-  { key: "blackout", title: "Black screens (OLED care while away)", types: ["blackout"], defaultType: "blackout" },
+  // Blackout (linux/blackout): every monitor off until a key or the mouse. Linux only for now:
+  // applyPlatform takes it out on Windows (which has the utility type's "Sleep monitors").
+  { key: "blackout", title: "Monitors off (OLED care while away)", types: ["blackout"], defaultType: "blackout" },
   // Admin menu (linux/adminmenu): Windows' Win+X menu for Plasma. Linux only: applyPlatform takes
   // it out on Windows, which has the real one.
   { key: "adminMenu", title: "Admin menu (like Windows' Win+X)", types: ["adminMenu"], defaultType: "adminMenu" },

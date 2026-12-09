@@ -42,8 +42,8 @@ Binding "type" maps to one main.js function each:
                                   hardcoded into main.js/dbus_bridge.py.
   tabSearch                   -> showTabSearch(resourceClass) — the tab search popup (open tabs,
                                   then recently closed, then bookmarks; see tab_search.py).
-  blackout                    -> blackout() — a black overlay on every monitor until a key or the
-                                  mouse, or take it away (linux/blackout/blackout.py).
+  blackout                    -> blackout() — every monitor off now, until a key or the mouse
+                                  (linux/blackout/blackout.py).
   adminMenu                   -> adminMenu() — the Win+X-style admin menu (power, settings, terminal,
                                   ...; linux/adminmenu/admin_menu.py), or close it.
   folder                      -> focusOrOpenFolder(path) — switches to the Dolphin window/tab

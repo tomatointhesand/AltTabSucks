@@ -690,25 +690,11 @@ function waitForTabOrOpen(resourceClass, profileName, cleanPatterns, openUrl, de
 var TAB_SEARCH_POLL_MS = 50;
 var TAB_SEARCH_MAX_OPEN_MS = 10 * 60 * 1000;  // stop polling if a popup is somehow left open
 
-// blackout bindings: the chooser (per monitor: black overlay, sleep or left on), or take the
-// blackout away (linux/blackout/blackout.py, started by the bridge). It gets told which monitors
-// a fullscreen window is on (a game there must not sleep: see blackout.py) and which one you're on.
-// "Fullscreen" includes borderless windows that exactly cover their monitor (a game's windowed
-// fullscreen).
+// blackout bindings: every monitor off now, the idle screen-off on command; the next key press or
+// mouse move wakes them (linux/blackout/blackout.py, started by the bridge, which still takes a
+// JSON argument from when it opened a chooser).
 function blackout() {
-    var fullscreen = [];
-    var all = workspace.windowList();
-    for (var i = 0; i < all.length; i++) {
-        var w = all[i];
-        if (!w.normalWindow || w.minimized || !w.output) continue;
-        var g = w.frameGeometry, o = w.output.geometry;
-        var covers = g.x === o.x && g.y === o.y && g.width === o.width && g.height === o.height;
-        if (w.fullScreen || covers)
-            fullscreen.push({ output: String(w.output.name), caption: String(w.caption || ""),
-                              resourceClass: String(w.resourceClass || "") });
-    }
-    var active = workspace.activeScreen ? String(workspace.activeScreen.name) : "";
-    bridgeCall("ToggleBlackout", [JSON.stringify({ fullscreen: fullscreen, activeOutput: active })], function () {});
+    bridgeCall("ToggleBlackout", ["{}"], function () {});
 }
 
 // adminMenu bindings: the Win+X-style admin menu on the monitor you're on, or close it
