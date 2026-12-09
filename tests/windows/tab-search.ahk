@@ -88,7 +88,9 @@ ExitApp(0)
 ClickFirstRow(which) {
     WinActivate(popup), WinWaitActive(popup, , 3)
     ControlGetPos(&lx, &ly, &lw, &lh, "SysListView321", popup)
-    x := which = "x" ? lx + lw - 24 - 18 : lx + 80  ; the ✕ column sits left of a scroll bar's room
+    ; An open tab's ✕ is the row's last 36 px, left of the scroll bar when there is one.
+    scroll := ControlGetStyle("SysListView321", popup) & 0x200000 ? SysGet(2) : 0  ; WS_VSCROLL, SM_CXVSCROLL
+    x := which = "x" ? lx + lw - 2 - scroll - 18 : lx + 80
     before := RowCount()
     Log("rows-before=" before)
     if before < 1 {

@@ -12,7 +12,7 @@
 ; Dragging its edges resizes it; the size is kept in %LOCALAPPDATA%\AltTabSucks\tab-search-size.json.
 ; Chromium-based browsers only for now.
 
-global _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsHint := 0
+global _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsHint := 0, _tsEditBox := 0, _tsEditLine := 0, _tsHoverX := 0
 global _tsShownSize := ""      ; "WxH" it opened at: a Size event that changes it is a user's drag
 global _tsItems := []          ; one per ListView row, in row order
 global _tsCaption := ""        ; title of the window in front when opened ("" if not a browser)
@@ -23,7 +23,7 @@ global _tsUrlFont := 0         ; the smaller font of a row's address line
 global _tsRowList := 0         ; a blank image list that only sets the rows' height
 
 ShowTabSearch() {
-    global _tsGui, _tsLV, _tsEdit, _tsCaption, _tsHint, _tsShownSize
+    global _tsGui, _tsLV, _tsEdit, _tsCaption, _tsHint, _tsShownSize, _tsEditBox, _tsEditLine
     if CHROMIUM_EXE = "" {
         ShowTextGui("Tab search", "Tab search works with Chromium-based browsers (Brave, Chrome, Edge, Vivaldi, Opera) for now.", 600, 5)
         return
@@ -38,18 +38,25 @@ ShowTabSearch() {
     isDark := _IsDarkTheme()
     global _tsDark := isDark
     ; +Resize with no caption: a frame to drag. The size it's left at is kept (_TabSearchSized).
-    g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Resize +MinSize480x300", "AltTabSucks_TabSearch")
+    g := Gui("+AlwaysOnTop -Caption +ToolWindow +Resize +MinSize480x300", "AltTabSucks_TabSearch")
     ; The resize frame's top edge is drawn by Windows, light unless the window says it's dark.
     DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 20, "Int*", isDark ? 1 : 0, "UInt", 4)  ; DWMWA_USE_IMMERSIVE_DARK_MODE
+    DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 33, "Int*", 2, "UInt", 4)  ; DWMWA_WINDOW_CORNER_PREFERENCE: round (Windows 11)
     g.SetFont("s12", "Segoe UI")
     g.MarginX := 10, g.MarginY := 10
-    edit := g.AddEdit("xm ym w760 h32")
+    ; The search box looks like Explorer's: no border, a fill a shade off the window's, and an
+    ; underline in the accent color (it always has the focus). The fill is a box behind a borderless
+    ; edit (+0x4000000 WS_CLIPSIBLINGS: the box doesn't paint over it).
+    _tsEditBox := g.AddText("xm ym w760 h32 +0x4000000 Background" (isDark ? "2D2D2D" : "FFFFFF"))
+    edit := g.AddEdit("x20 y14 w740 h24 -E0x200")
+    _tsEditLine := g.AddText("xm y40 w760 h2 Background" _AccentColor(isDark))
     ; +0x40 LVS_SHAREIMAGELISTS: the image lists outlive this popup. +0x8 LVS_SHOWSELALWAYS.
     ; Rows are drawn by _TabSearchDrawRow: favicon, title, and the address under it, like the Linux
-    ; popup. The address column is kept, at no width, for the rows' text (the e2e driver reads it);
-    ; the third column is an open tab's ✕.
+    ; popup, and an open tab's ✕ at the right end. One column, as wide as the list: the dark theme
+    ; draws a line at every column's edge. A row's text is "title<Tab>address" (the e2e driver
+    ; reads it).
     g.SetFont("s11")
-    lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40", ["Title", "Address", ""])
+    lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40 -E0x200", ["Title"])  ; -E0x200: no border
     g.SetFont("s9 c" (isDark ? "8A8A8A" : "707070"), "Segoe UI")
     hint := g.AddText("xm y+4 w760", "↑↓ select   Enter or click open   ✕ or Ctrl+W close tab   Esc cancel   drag an edge to resize")
     _ApplyListTheme(g, edit, lv, isDark)
@@ -90,11 +97,12 @@ _TabSearchLayout(w, h) {
     if !_tsGui
         return
     inner := w - 20
-    _tsEdit.Move(10, 10, inner, 32)
+    _tsEditBox.Move(10, 10, inner, 32)
+    _tsEdit.Move(20, 14, inner - 20, 24)
+    _tsEditLine.Move(10, 40, inner, 2)
     _tsLV.Move(10, 48, inner, h - 48 - 30)
     _tsHint.Move(10, h - 24, inner, 18)
-    ; The title (and the address under it) gets the room left by the ✕ column and a scroll bar.
-    _tsLV.ModifyCol(1, inner - 36 - 24), _tsLV.ModifyCol(2, 0), _tsLV.ModifyCol(3, "36 Center")
+    _TabSearchFitColumn()
 }
 
 ; The window was resized (dragged by its frame, or opened): lay it out, and keep the size a
@@ -125,10 +133,10 @@ _TabSearchSaveSize() {
 ; closes the tab. Deferred: the popup can't be destroyed inside its own list's notification.
 _TabSearchClick(lv, lParam) {
     row := NumGet(lParam, A_PtrSize * 3, "Int") + 1          ; NMITEMACTIVATE.iItem
-    col := NumGet(lParam, A_PtrSize * 3 + 4, "Int")           ; .iSubItem (0 = the title)
+    x := NumGet(lParam, A_PtrSize * 3 + 20, "Int")            ; .ptAction.x
     if row < 1 || row > _tsItems.Length
         return
-    if col = 2 && _tsItems[row].kind = "tab"
+    if _tsItems[row].kind = "tab" && x >= _TabSearchCloseX(lv, row)
         SetTimer(() => (_TabSearchCloseTab(row), _tsEdit && _tsEdit.Focus()), -1)
     else
         SetTimer(() => _TabSearchChoose(row), -1)
@@ -161,11 +169,11 @@ _TabSearchMonitor() {
 }
 
 _TabSearchClose() {
-    global _tsGui, _tsLV, _tsEdit, _tsItems, _tsHint
+    global _tsGui, _tsLV, _tsEdit, _tsItems, _tsHint, _tsEditBox, _tsEditLine
     if !_tsGui
         return
     g := _tsGui
-    _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsItems := [], _tsHint := 0
+    _tsGui := 0, _tsLV := 0, _tsEdit := 0, _tsItems := [], _tsHint := 0, _tsEditBox := 0, _tsEditLine := 0
     g.Destroy()
 }
 
@@ -208,6 +216,7 @@ _TabSearchRefresh() {
     lv.Opt("-Redraw")
     lv.Delete()
     LvRemoveGroups(lv)
+    global _tsHoverX := 0
     _tsItems := []
     showProfile := false, group := 0
     labels := Map("tabs", "Open tabs", "recent", "Recently closed", "bookmarks", "Bookmarks")
@@ -224,7 +233,7 @@ _TabSearchRefresh() {
                       live: f[8], title: f[9], url: f[10], group: group }
             item.display := (showProfile ? "[" item.profile "] " : "") (item.title != "" ? item.title : item.url)
             item.icon := _TabSearchIcon(item.iconKey)
-            row := lv.Add("", item.display, item.url, item.kind = "tab" ? "✕" : "")
+            row := lv.Add("", item.display "`t" item.url)
             LvSetGroup(lv, row, group)
             _tsItems.Push(item)
         }
@@ -234,6 +243,23 @@ _TabSearchRefresh() {
     else
         LvAddGroup(lv, 1, text = "" ? "Server unavailable" : "No matches")
     lv.Opt("+Redraw")
+    _TabSearchFitColumn()  ; a scroll bar may have come or gone
+}
+
+; The one column fills the list, less a scroll bar when there is one; checked again a moment later,
+; once the list has decided about its scroll bar.
+_TabSearchFitColumn() {
+    static fit := () => (_tsLV && _TabSearchFitColumnNow())
+    _TabSearchFitColumnNow()
+    SetTimer(fit, -30)
+}
+
+_TabSearchFitColumnNow() {
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", _tsLV.Hwnd, "Ptr", rc)
+    w := NumGet(rc, 8, "Int")
+    if SendMessage(0x101D, 0, 0, _tsLV) != w   ; LVM_GETCOLUMNWIDTH
+        SendMessage(0x101E, 0, w, _tsLV)       ; LVM_SETCOLUMNWIDTH, in pixels
 }
 
 _TabSearchMove(step) {
@@ -268,7 +294,9 @@ _TabSearchDrawRow(lv, lParam) {
     static P := A_PtrSize
     stage := NumGet(lParam, 3 * P, "UInt")                   ; NMCUSTOMDRAW.dwDrawStage
     if stage = 1                                             ; CDDS_PREPAINT
-        return 0x20                                          ; CDRF_NOTIFYITEMDRAW
+        return 0x20 | 0x10                                   ; CDRF_NOTIFYITEMDRAW, CDRF_NOTIFYPOSTPAINT
+    if stage = 2                                             ; CDDS_POSTPAINT
+        return _TabSearchHideColumnEdge(lv, NumGet(lParam, 4 * P, "Ptr"))
     if stage != 0x10001 || NumGet(lParam, 8 * P + 28, "UInt") = 1  ; not CDDS_ITEMPREPAINT, or a group header
         return 0
     row := NumGet(lParam, 5 * P + 16, "UPtr") + 1            ; dwItemSpec
@@ -284,12 +312,10 @@ _TabSearchDrawRow(lv, lParam) {
 
     ; Colors (COLORREF, 0xBBGGRR): the list's, or the selection's.
     if selected
-        bg := _tsDark ? DllCall("GetSysColor", "Int", 13, "UInt") : 0xFFE8CC, fg := _tsDark ? 0xFFFFFF : 0x1A1A1A, dim := _tsDark ? 0xE0E0E0 : 0x505050
+        bg := _TabSearchSelectionColor(), fg := _tsDark ? 0xFFFFFF : 0x1A1A1A, dim := _tsDark ? 0xE0E0E0 : 0x505050
     else
         bg := _tsDark ? 0x1E1E1E : 0xF5F5F5, fg := _tsDark ? 0xEFEFEF : 0x1A1A1A, dim := _tsDark ? 0x9A9A9A : 0x707070
-    brush := DllCall("CreateSolidBrush", "UInt", bg, "Ptr")
-    DllCall("FillRect", "Ptr", hdc, "Ptr", rc, "Ptr", brush)
-    DllCall("DeleteObject", "Ptr", brush)
+    _TabSearchFill(hdc, rc, bg)
 
     ; The favicon, centered on the row's height.
     iw := 0, ih := 0
@@ -298,19 +324,98 @@ _TabSearchDrawRow(lv, lParam) {
     DllCall("comctl32\ImageList_Draw", "Ptr", _tsImageList, "Int", item.icon - 1, "Ptr", hdc, "Int", x, "Int", t + (b - t - ih) // 2, "UInt", 1)
     x += iw + Round(10 * dpi)
 
-    ; Title above the middle, address below it; the ✕ in its own column.
-    xCol := l + SendMessage(0x101D, 0, 0, lv) + SendMessage(0x101D, 1, 0, lv)  ; LVM_GETCOLUMNWIDTH
+    ; Title above the middle, address below it; an open tab's ✕ at the right end.
+    xCol := _TabSearchCloseX(lv, row)
     textR := xCol - Round(6 * dpi)
     mid := t + (b - t) // 2
     DllCall("SetBkMode", "Ptr", hdc, "Int", 1)  ; TRANSPARENT
     old := DllCall("SelectObject", "Ptr", hdc, "Ptr", SendMessage(0x31, 0, 0, lv), "Ptr")  ; WM_GETFONT
     _TabSearchText(hdc, item.display, x, t, textR, mid + Round(1 * dpi), fg, 0x8 | 0x20 | 0x800 | 0x8000)  ; DT_BOTTOM SINGLELINE NOPREFIX END_ELLIPSIS
-    if item.kind = "tab"
-        _TabSearchText(hdc, "✕", xCol, t, r, b, dim, 0x1 | 0x4 | 0x20 | 0x800)  ; DT_CENTER VCENTER SINGLELINE NOPREFIX
+    if item.kind = "tab" {
+        xColor := dim
+        if row = _tsHoverX {  ; under the pointer: white on red, like the Linux popup's
+            s := Round(28 * dpi), bx := xCol + (r - xCol - s) // 2, by := t + (b - t - s) // 2
+            rgn := DllCall("CreateRoundRectRgn", "Int", bx, "Int", by, "Int", bx + s + 1, "Int", by + s + 1, "Int", Round(8 * dpi), "Int", Round(8 * dpi), "Ptr")
+            brush := DllCall("CreateSolidBrush", "UInt", 0x3E41B0, "Ptr")  ; #b0413e
+            DllCall("FillRgn", "Ptr", hdc, "Ptr", rgn, "Ptr", brush)
+            DllCall("DeleteObject", "Ptr", brush), DllCall("DeleteObject", "Ptr", rgn)
+            xColor := 0xFFFFFF
+        }
+        _TabSearchText(hdc, "✕", xCol, t, r, b, xColor, 0x1 | 0x4 | 0x20 | 0x800)  ; DT_CENTER VCENTER SINGLELINE NOPREFIX
+    }
     DllCall("SelectObject", "Ptr", hdc, "Ptr", _TabSearchUrlFont(), "Ptr")
     _TabSearchText(hdc, item.url, x, mid + Round(3 * dpi), textR, b, dim, 0x20 | 0x800 | 0x8000)  ; top, SINGLELINE NOPREFIX END_ELLIPSIS
     DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
     return 4  ; CDRF_SKIPDEFAULT
+}
+
+; ---- the ✕ under the pointer ----------------------------------------------------------------
+; _tsHoverX is the row whose ✕ the pointer is on (0: none); that row is drawn again when it changes.
+
+OnMessage(0x0200, _TabSearchMouseMove)   ; WM_MOUSEMOVE
+OnMessage(0x02A3, _TabSearchMouseLeave)  ; WM_MOUSELEAVE
+_TabSearchMouseMove(wParam, lParam, msg, hwnd) {
+    if !_tsLV || hwnd != _tsLV.Hwnd
+        return
+    x := lParam << 48 >> 48, y := lParam << 32 >> 48
+    hit := Buffer(24, 0)  ; LVHITTESTINFO
+    NumPut("Int", x, "Int", y, hit)
+    row := SendMessage(0x1012, 0, hit.Ptr, _tsLV) + 1  ; LVM_HITTEST
+    onX := row >= 1 && row <= _tsItems.Length && _tsItems[row].kind = "tab" && x >= _TabSearchCloseX(_tsLV, row)
+    _TabSearchSetHoverX(onX ? row : 0)
+    tme := Buffer(A_PtrSize = 8 ? 24 : 16, 0)  ; TRACKMOUSEEVENT: a WM_MOUSELEAVE when the pointer leaves
+    NumPut("UInt", tme.Size, "UInt", 0x2, tme), NumPut("Ptr", _tsLV.Hwnd, tme, 8)  ; TME_LEAVE
+    DllCall("TrackMouseEvent", "Ptr", tme)
+}
+
+_TabSearchMouseLeave(wParam, lParam, msg, hwnd) {
+    if _tsLV && hwnd = _tsLV.Hwnd
+        _TabSearchSetHoverX(0)
+}
+
+_TabSearchSetHoverX(row) {
+    global _tsHoverX
+    if row = _tsHoverX
+        return
+    old := _tsHoverX, _tsHoverX := row
+    for r in [old, row]
+        if r >= 1 && r <= _tsItems.Length {
+            rc := Buffer(16, 0)
+            SendMessage(0x100E, r - 1, rc.Ptr, _tsLV)  ; LVM_GETITEMRECT
+            DllCall("InvalidateRect", "Ptr", _tsLV.Hwnd, "Ptr", rc, "Int", 0)
+        }
+}
+
+; The dark theme draws a line at the column's right edge, which shows wherever there's no row (a
+; section header, the pixel between rows): paint the list's color over it, and the selection's over
+; the selected row's end.
+_TabSearchHideColumnEdge(lv, hdc) {
+    rc := Buffer(16, 0)
+    DllCall("GetClientRect", "Ptr", lv.Hwnd, "Ptr", rc)
+    NumPut("Int", NumGet(rc, 8, "Int") - 2, rc, 0)
+    _TabSearchFill(hdc, rc, _tsDark ? 0x1E1E1E : 0xF5F5F5)
+    if (row := lv.GetNext(0)) {
+        sel := Buffer(16, 0)
+        SendMessage(0x100E, row - 1, sel.Ptr, lv)  ; LVM_GETITEMRECT
+        NumPut("Int", NumGet(rc, 0, "Int"), sel, 0)
+        _TabSearchFill(hdc, sel, _TabSearchSelectionColor())
+    }
+    return 0
+}
+
+_TabSearchSelectionColor() => _tsDark ? DllCall("GetSysColor", "Int", 13, "UInt") : 0xFFE8CC  ; COLOR_HIGHLIGHT
+
+_TabSearchFill(hdc, rc, color) {
+    brush := DllCall("CreateSolidBrush", "UInt", color, "Ptr")
+    DllCall("FillRect", "Ptr", hdc, "Ptr", rc, "Ptr", brush)
+    DllCall("DeleteObject", "Ptr", brush)
+}
+
+; Where a row's ✕ starts (client x): the last 36 px of the row.
+_TabSearchCloseX(lv, row) {
+    rc := Buffer(16, 0)
+    SendMessage(0x100E, row - 1, rc.Ptr, lv)  ; LVM_GETITEMRECT, LVIR_BOUNDS
+    return NumGet(rc, 8, "Int") - Round(36 * A_ScreenDPI / 96)
 }
 
 _TabSearchText(hdc, text, l, t, r, b, color, flags) {

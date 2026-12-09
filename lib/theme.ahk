@@ -26,14 +26,31 @@ _ApplyListTheme(g, edit, lv, isDark) {
     edit.SetFont("c" . fg)
 
     _ThemeEdit(edit, isDark)
-    ; In dark mode, remove ListView theming so the system accent color (blue) is used for the
-    ; selection highlight — DarkMode_Explorer's muted highlight is too close to the background.
-    DllCall("uxtheme\SetWindowTheme", "Ptr", lv.Hwnd, "Str", isDark ? "" : "Explorer", "Ptr", 0)
+    ; The rows are custom drawn (selection included), so the ListView's theme only gives the
+    ; scroll bar: dark like Explorer's in dark mode. (DarkMode_Explorer draws a line at each
+    ; column's edge, which is why the tab search list has one column.)
+    _ThemeEdit(lv, isDark)
 
     SendMessage(0x1001, 0, bgRef, lv)  ; LVM_SETBKCOLOR
     SendMessage(0x1024, 0, fgRef, lv)  ; LVM_SETTEXTCOLOR
     SendMessage(0x1026, 0, bgRef, lv)  ; LVM_SETTEXTBKCOLOR
     DllCall("InvalidateRect", "Ptr", lv.Hwnd, "Ptr", 0, "Int", 1)
+}
+
+; Windows' accent color as RRGGBB, in the shade its own text boxes underline the focused one
+; with: lighter in dark mode, darker in light mode (AccentPalette: light3, light2, light1, accent,
+; dark1, dark2, dark3).
+_AccentColor(isDark) {
+    try {
+        pal := RegRead("HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Accent", "AccentPalette")
+        if StrLen(pal) >= 64
+            return SubStr(pal, (isDark ? 1 : 4) * 8 + 1, 6)
+    }
+    try {
+        c := RegRead("HKCU\SOFTWARE\Microsoft\Windows\DWM", "AccentColor")  ; 0xAABBGGRR
+        return Format("{:02X}{:02X}{:02X}", c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF)
+    }
+    return "0078D4"
 }
 
 ; Control-theming helpers — call after Show so HWNDs are valid.
