@@ -18,6 +18,9 @@ global _tsItems := []          ; one per ListView row, in row order
 global _tsCaption := ""        ; title of the window in front when opened ("" if not a browser)
 global _tsIcons := Map()       ; iconKey -> ImageList index (shared image list, kept across popups)
 global _tsImageList := 0
+global _tsDark := false        ; the popup's theme, for the rows it draws itself
+global _tsUrlFont := 0         ; the smaller font of a row's address line
+global _tsRowList := 0         ; a blank image list that only sets the rows' height
 
 ShowTabSearch() {
     global _tsGui, _tsLV, _tsEdit, _tsCaption, _tsHint, _tsShownSize
@@ -33,23 +36,31 @@ ShowTabSearch() {
     _tsCaption := WinActive("ahk_class Chrome_WidgetWin_1 ahk_exe " _chromiumExe) ? WinGetTitle("A") : ""
 
     isDark := _IsDarkTheme()
+    global _tsDark := isDark
     ; +Resize with no caption: a frame to drag. The size it's left at is kept (_TabSearchSized).
     g := Gui("+AlwaysOnTop -Caption +Border +ToolWindow +Resize +MinSize480x300", "AltTabSucks_TabSearch")
+    ; The resize frame's top edge is drawn by Windows, light unless the window says it's dark.
+    DllCall("dwmapi\DwmSetWindowAttribute", "Ptr", g.Hwnd, "UInt", 20, "Int*", isDark ? 1 : 0, "UInt", 4)  ; DWMWA_USE_IMMERSIVE_DARK_MODE
     g.SetFont("s12", "Segoe UI")
     g.MarginX := 10, g.MarginY := 10
     edit := g.AddEdit("xm ym w760 h32")
-    ; +0x40 LVS_SHAREIMAGELISTS: the favicon image list outlives this popup. +0x8 LVS_SHOWSELALWAYS.
-    ; The third column is an open tab's ✕.
+    ; +0x40 LVS_SHAREIMAGELISTS: the image lists outlive this popup. +0x8 LVS_SHOWSELALWAYS.
+    ; Rows are drawn by _TabSearchDrawRow: favicon, title, and the address under it, like the Linux
+    ; popup. The address column is kept, at no width, for the rows' text (the e2e driver reads it);
+    ; the third column is an open tab's ✕.
+    g.SetFont("s11")
     lv := g.AddListView("xm y+6 w760 h480 -Hdr -Multi +0x8 +0x40", ["Title", "Address", ""])
     g.SetFont("s9 c" (isDark ? "8A8A8A" : "707070"), "Segoe UI")
     hint := g.AddText("xm y+4 w760", "↑↓ select   Enter or click open   ✕ or Ctrl+W close tab   Esc cancel   drag an edge to resize")
     _ApplyListTheme(g, edit, lv, isDark)
-    lv.SetImageList(_TabSearchImageList(), 1)
+    _TabSearchImageList()  ; favicons, drawn by _TabSearchDrawRow
+    SendMessage(0x1003, 1, _TabSearchRowList(), lv)  ; LVM_SETIMAGELIST, LVSIL_SMALL: the rows' height
     LvEnableGroups(lv)  ; section headers
 
     _tsGui := g, _tsLV := lv, _tsEdit := edit, _tsHint := hint
     edit.OnEvent("Change", (*) => _TabSearchRefresh())
     lv.OnNotify(-2, _TabSearchClick)  ; NM_CLICK: a single click opens, on ✕ closes the tab
+    lv.OnNotify(-12, _TabSearchDrawRow)  ; NM_CUSTOMDRAW
     g.OnEvent("Escape", (*) => _TabSearchClose())
     g.OnEvent("Size", _TabSearchSized)
     _TabSearchRefresh()
@@ -66,6 +77,10 @@ ShowTabSearch() {
     g.GetPos(, , &w, &h)
     g.Show("x" (l + (r - l - w) // 2) " y" (t + (b - t - h) // 3))
     edit.Focus()
+    ; Paint the rows again in a moment: the first paint comes while the popup's activation is being
+    ; handled, when AutoHotkey doesn't start _TabSearchDrawRow (a new thread can't interrupt it in
+    ; its first few ms), so the ListView drew them its own way.
+    SetTimer(() => _tsLV && DllCall("InvalidateRect", "Ptr", _tsLV.Hwnd, "Ptr", 0, "Int", 1), -100)
 }
 
 _TabSearchSizeFile() => EnvGet("LOCALAPPDATA") "\AltTabSucks\tab-search-size.json"
@@ -78,9 +93,8 @@ _TabSearchLayout(w, h) {
     _tsEdit.Move(10, 10, inner, 32)
     _tsLV.Move(10, 48, inner, h - 48 - 30)
     _tsHint.Move(10, h - 24, inner, 18)
-    ; Title and address share the room left by the ✕ column and a vertical scroll bar.
-    room := inner - 36 - 24
-    _tsLV.ModifyCol(1, room * 64 // 100), _tsLV.ModifyCol(2, room - room * 64 // 100), _tsLV.ModifyCol(3, "36 Center")
+    ; The title (and the address under it) gets the room left by the ✕ column and a scroll bar.
+    _tsLV.ModifyCol(1, inner - 36 - 24), _tsLV.ModifyCol(2, 0), _tsLV.ModifyCol(3, "36 Center")
 }
 
 ; The window was resized (dragged by its frame, or opened): lay it out, and keep the size a
@@ -208,8 +222,9 @@ _TabSearchRefresh() {
         else if f[1] = "item" && f.Length >= 10 {
             item := { kind: f[2], profile: f[3], windowId: f[4], tabId: f[5], sessionId: f[6], iconKey: f[7],
                       live: f[8], title: f[9], url: f[10], group: group }
-            title := (showProfile ? "[" item.profile "] " : "") (item.title != "" ? item.title : item.url)
-            row := lv.Add("Icon" _TabSearchIcon(item.iconKey), title, item.url, item.kind = "tab" ? "✕" : "")
+            item.display := (showProfile ? "[" item.profile "] " : "") (item.title != "" ? item.title : item.url)
+            item.icon := _TabSearchIcon(item.iconKey)
+            row := lv.Add("", item.display, item.url, item.kind = "tab" ? "✕" : "")
             LvSetGroup(lv, row, group)
             _tsItems.Push(item)
         }
@@ -233,6 +248,84 @@ _TabSearchMove(step) {
         row := Max(1, Min(n, row))
     _tsLV.Modify(0, "-Select")
     _tsLV.Modify(row, "Select Focus Vis")
+}
+
+; ---- drawing the rows ------------------------------------------------------------------------
+; Two lines per row, like the Linux popup: the title, and the address under it, smaller and dimmer.
+; A ListView has no such rows, so each one is drawn here (NM_CUSTOMDRAW); the section headers are
+; left to the ListView.
+
+_TabSearchRowHeight() => Round(46 * A_ScreenDPI / 96)
+
+_TabSearchRowList() {
+    global _tsRowList
+    if !_tsRowList  ; 1 pixel wide, a row high, no images: just the height
+        _tsRowList := DllCall("comctl32\ImageList_Create", "Int", 1, "Int", _TabSearchRowHeight(), "UInt", 0x21, "Int", 1, "Int", 0, "Ptr")
+    return _tsRowList
+}
+
+_TabSearchDrawRow(lv, lParam) {
+    static P := A_PtrSize
+    stage := NumGet(lParam, 3 * P, "UInt")                   ; NMCUSTOMDRAW.dwDrawStage
+    if stage = 1                                             ; CDDS_PREPAINT
+        return 0x20                                          ; CDRF_NOTIFYITEMDRAW
+    if stage != 0x10001 || NumGet(lParam, 8 * P + 28, "UInt") = 1  ; not CDDS_ITEMPREPAINT, or a group header
+        return 0
+    row := NumGet(lParam, 5 * P + 16, "UPtr") + 1            ; dwItemSpec
+    if row < 1 || row > _tsItems.Length
+        return 0
+    item := _tsItems[row]
+    hdc := NumGet(lParam, 4 * P, "Ptr")
+    rc := Buffer(16, 0)                                      ; the row, LVIR_BOUNDS
+    SendMessage(0x100E, row - 1, rc.Ptr, lv)                 ; LVM_GETITEMRECT
+    l := NumGet(rc, 0, "Int"), t := NumGet(rc, 4, "Int"), r := NumGet(rc, 8, "Int"), b := NumGet(rc, 12, "Int")
+    selected := SendMessage(0x102C, row - 1, 2, lv) & 2      ; LVM_GETITEMSTATE, LVIS_SELECTED
+    dpi := A_ScreenDPI / 96
+
+    ; Colors (COLORREF, 0xBBGGRR): the list's, or the selection's.
+    if selected
+        bg := _tsDark ? DllCall("GetSysColor", "Int", 13, "UInt") : 0xFFE8CC, fg := _tsDark ? 0xFFFFFF : 0x1A1A1A, dim := _tsDark ? 0xE0E0E0 : 0x505050
+    else
+        bg := _tsDark ? 0x1E1E1E : 0xF5F5F5, fg := _tsDark ? 0xEFEFEF : 0x1A1A1A, dim := _tsDark ? 0x9A9A9A : 0x707070
+    brush := DllCall("CreateSolidBrush", "UInt", bg, "Ptr")
+    DllCall("FillRect", "Ptr", hdc, "Ptr", rc, "Ptr", brush)
+    DllCall("DeleteObject", "Ptr", brush)
+
+    ; The favicon, centered on the row's height.
+    iw := 0, ih := 0
+    DllCall("comctl32\ImageList_GetIconSize", "Ptr", _tsImageList, "Int*", &iw, "Int*", &ih)
+    x := l + Round(8 * dpi)
+    DllCall("comctl32\ImageList_Draw", "Ptr", _tsImageList, "Int", item.icon - 1, "Ptr", hdc, "Int", x, "Int", t + (b - t - ih) // 2, "UInt", 1)
+    x += iw + Round(10 * dpi)
+
+    ; Title above the middle, address below it; the ✕ in its own column.
+    xCol := l + SendMessage(0x101D, 0, 0, lv) + SendMessage(0x101D, 1, 0, lv)  ; LVM_GETCOLUMNWIDTH
+    textR := xCol - Round(6 * dpi)
+    mid := t + (b - t) // 2
+    DllCall("SetBkMode", "Ptr", hdc, "Int", 1)  ; TRANSPARENT
+    old := DllCall("SelectObject", "Ptr", hdc, "Ptr", SendMessage(0x31, 0, 0, lv), "Ptr")  ; WM_GETFONT
+    _TabSearchText(hdc, item.display, x, t, textR, mid + Round(1 * dpi), fg, 0x8 | 0x20 | 0x800 | 0x8000)  ; DT_BOTTOM SINGLELINE NOPREFIX END_ELLIPSIS
+    if item.kind = "tab"
+        _TabSearchText(hdc, "✕", xCol, t, r, b, dim, 0x1 | 0x4 | 0x20 | 0x800)  ; DT_CENTER VCENTER SINGLELINE NOPREFIX
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", _TabSearchUrlFont(), "Ptr")
+    _TabSearchText(hdc, item.url, x, mid + Round(3 * dpi), textR, b, dim, 0x20 | 0x800 | 0x8000)  ; top, SINGLELINE NOPREFIX END_ELLIPSIS
+    DllCall("SelectObject", "Ptr", hdc, "Ptr", old, "Ptr")
+    return 4  ; CDRF_SKIPDEFAULT
+}
+
+_TabSearchText(hdc, text, l, t, r, b, color, flags) {
+    box := Buffer(16)
+    NumPut("Int", l, "Int", t, "Int", r, "Int", b, box)
+    DllCall("SetTextColor", "Ptr", hdc, "UInt", color)
+    DllCall("DrawTextW", "Ptr", hdc, "Str", text, "Int", -1, "Ptr", box, "UInt", flags)
+}
+
+_TabSearchUrlFont() {
+    global _tsUrlFont
+    if !_tsUrlFont  ; Segoe UI 9 pt, ClearType
+        _tsUrlFont := DllCall("CreateFontW", "Int", -Round(9 * A_ScreenDPI / 72), "Int", 0, "Int", 0, "Int", 0, "Int", 400
+            , "UInt", 0, "UInt", 0, "UInt", 0, "UInt", 1, "UInt", 0, "UInt", 0, "UInt", 5, "UInt", 0, "Str", "Segoe UI", "Ptr")
+    return _tsUrlFont
 }
 
 ; ---- favicons --------------------------------------------------------------------------------
