@@ -45,46 +45,12 @@ OBJECT_PATH = "/com/github/tomatointhesand/AltTabSucks"
 INTERFACE = "com.github.tomatointhesand.AltTabSucks"
 
 
-def _strip_scheme_and_www(s):
-    s = re.sub(r"^https?://", "", s or "")
-    s = re.sub(r"^www\.", "", s)
-    return s
-
-
-def url_matches_pattern(url, pattern):
-    """Domain-boundary-aware match used by FindTab below — deliberately stricter than the plain
-    substring/wildcard containment GET /findtab and the Windows PS1 server still use (both left
-    untouched: this is Linux-only D-Bus glue with no Windows counterpart to keep parity with, see
-    the module docstring). Plain `pattern in url` treats "youtube.com" as present inside
-    "https://music.youtube.com/watch", wrongly grouping YouTube Music tabs into a plain-YouTube
-    binding (and vice versa, since main.js's cleanPatterns lets a binding target
-    "music.youtube.com" specifically — see hotkeys.js).
-
-    Instead this matches at the *start* of the (scheme-stripped) URL, tolerating a "www." prefix
-    on the URL side only (the one subdomain variation common enough to treat as "the same site"
-    without the user having to list it explicitly — every other subdomain, "music.", "mail.",
-    etc., is a deliberately different match, consistent with how urlPatterns already lets callers
-    OR multiple exact variants together, e.g. ["calendar.google.com", "mail.google.com"]). It also
-    requires a boundary right after the pattern — end of string, or one of "/:?#" — so
-    "youtube.com" doesn't also match an unrelated "youtube.company.com".
-
-    A trailing "/" on the pattern is dropped: the extension reports URLs cut to origin + first path
-    segment with no trailing slash (a site's root page is "http://localhost:8081"), so a pattern
-    written as a URL, "http://localhost:8081/", would otherwise never match its own tab, and the
-    hotkey would take the no-match path (bring a window forward, ask the extension to open the URL,
-    which then finds the tab and switches to it: the windows flash by on every press)."""
-    u = _strip_scheme_and_www(url)
-    p = _strip_scheme_and_www(str(pattern)).rstrip("/")
-    if not p:
-        return False
-    if not u.startswith(p):
-        return False
-    return len(u) == len(p) or u[len(p)] in "/:?#"
+from tab_match import tab_url, url_matches_pattern  # noqa: E402,F401 (FindTab; the tests import it from here)
 
 
 def normalize_resource_classes(resource_classes):
-    """Dedupe + sort + drop empties — pulled out as a pure function (mirrors url_matches_pattern
-    above) purely so it's unit-testable without a live session bus, same reasoning as that one."""
+    """Dedupe + sort + drop empties — pulled out as a pure function purely so it's unit-testable
+    without a live session bus."""
     return sorted(set(str(r) for r in resource_classes if r))
 
 
@@ -201,15 +167,13 @@ class Bridge(dbus.service.Object):
         # It's what makes repeated focusTab presses stay put on an already-showing match instead
         # of always advancing a stale cycle counter regardless of what's actually on screen.
         #
-        # Second: matching goes through url_matches_pattern (domain-boundary-aware) instead of
-        # plain substring containment — see its docstring for why (music.youtube.com vs
-        # youtube.com). GET /findtab and the Windows PS1 server both still do plain substring
-        # matching; left that way deliberately, see url_matches_pattern's docstring.
+        # Second: which tabs match is tab_match.url_matches_pattern, shared with GET /findtab and
+        # the Windows server (Server/TabMatch.ps1).
         windows = self._state.store.get(str(profile), [])
         found = []
         for w in windows:
             for tab in w.get("tabs", []):
-                if url_matches_pattern(tab.get("url"), url_pattern):
+                if url_matches_pattern(tab_url(tab), url_pattern):
                     found.append({
                         "line": f"{w.get('id')}|{tab.get('id')}|{tab.get('title') or ''}",
                         "micActive": bool(tab.get("micActive")),

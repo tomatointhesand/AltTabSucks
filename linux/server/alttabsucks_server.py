@@ -28,6 +28,7 @@ dbus_bridge.Bridge shares directly rather than looping back through HTTP.
 
 import hashlib
 import json
+import re
 import secrets
 import base64
 import subprocess
@@ -38,6 +39,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 
+from tab_match import tab_url, url_matches_pattern  # GET /findtab (the rule shared with Windows)
 import os_settings  # the Hotkeys page's stored settings (settings.json)
 
 PORT = 9876
@@ -350,9 +352,10 @@ def make_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 found = []
                 for w in windows:
                     for tab in w.get("tabs", []):
-                        if url_pattern in (tab.get("url") or ""):
+                        if url_matches_pattern(tab_url(tab), url_pattern):
+                            title = re.sub(r"[\r\n]+", " ", tab.get("title") or "")
                             found.append({
-                                "line": f"{w.get('id')}|{tab.get('id')}",
+                                "line": f"{w.get('id')}|{tab.get('id')}|{title}",
                                 "micActive": bool(tab.get("micActive")),
                                 "audible": bool(tab.get("audible")),
                                 "index": int(tab.get("index", 0)),

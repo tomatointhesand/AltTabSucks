@@ -263,19 +263,34 @@ class ServerTestCase(unittest.TestCase):
 
     # ---- /findtab ------------------------------------------------------
 
-    def test_findtab_substring_match(self):
+    def test_findtab_matches_the_start_of_the_address(self):
+        # tab_match's rule (tests/test_tab_match.py): a subdomain is another site.
         self._seed_default_profile()
-        status, _, body = self.request("GET", "/findtab?profile=Default&url=google.com")
+        status, _, body = self.request("GET", "/findtab?profile=Default&url=mail.google.com")
         self.assertEqual(status, 200)
-        lines = body.decode("utf-8").split("\n")
-        self.assertEqual(set(lines), {"1|11", "1|12", "1|13"})
+        self.assertEqual(body.decode("utf-8"), "1|11|Gmail")
+        _, _, body = self.request("GET", "/findtab?profile=Default&url=google.com")
+        self.assertEqual(body, b"", "not mail./meet./music.google.com")
+
+    def test_findtab_matches_the_whole_address(self):
+        windows = [{"id": 1, "tabs": [
+            {"id": 1, "index": 0, "title": "Work | Mail", "url": "https://mail.google.com/mail",
+             "fullUrl": "https://mail.google.com/mail/u/1/#inbox"},
+            {"id": 2, "index": 1, "title": "Home", "url": "https://mail.google.com/mail",
+             "fullUrl": "https://mail.google.com/mail/u/0/#inbox"}]}]
+        self.request("POST", "/tabs", json_body={"profile": "P", "windows": windows})
+        _, _, body = self.request("GET", "/findtab?profile=P&url=mail.google.com%2Fmail%2Fu%2F1")
+        self.assertEqual(body.decode("utf-8"), "1|1|Work | Mail", "past the first path segment, the title last")
 
     def test_findtab_sort_order_mic_then_audible_then_index(self):
-        self._seed_default_profile()
-        status, _, body = self.request("GET", "/findtab?profile=Default&url=google.com")
-        lines = body.decode("utf-8").split("\n")
-        # tab 12 has micActive, tab 13 has audible, tab 11 has neither -> 12, 13, 11
-        self.assertEqual(lines, ["1|12", "1|13", "1|11"])
+        windows = [{"id": 1, "tabs": [
+            {"id": 11, "index": 0, "title": "A", "url": "https://meet.google.com/a"},
+            {"id": 12, "index": 1, "title": "B", "url": "https://meet.google.com/b", "micActive": True},
+            {"id": 13, "index": 2, "title": "C", "url": "https://meet.google.com/c", "audible": True}]}]
+        self.request("POST", "/tabs", json_body={"profile": "P", "windows": windows})
+        _, _, body = self.request("GET", "/findtab?profile=P&url=meet.google.com")
+        # tab 12 has micActive, tab 13 is audible, tab 11 has neither -> 12, 13, 11
+        self.assertEqual(body.decode("utf-8").split("\n"), ["1|12|B", "1|13|C", "1|11|A"])
 
     def test_findtab_no_match_is_empty(self):
         self._seed_default_profile()

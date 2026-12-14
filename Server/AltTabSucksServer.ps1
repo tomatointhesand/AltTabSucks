@@ -59,6 +59,7 @@ $legacyGenerated   = Join-Path $repoRoot "lib\hotkeys-ui.generated.ahk"
 # a C# store (TabSearch.ps1). Recently closed, bookmarks and favicons are saved here so they're
 # still there while the browser is closed.
 . (Join-Path $PSScriptRoot "TabSearch.ps1")
+. (Join-Path $PSScriptRoot "TabMatch.ps1")
 $tabSearch = [AltTabSucks.TabSearchStore]::new((Join-Path $env:LOCALAPPDATA "AltTabSucks"))
 $tabSearch.Load()
 
@@ -325,29 +326,8 @@ try { while ($listener.IsListening) {
             $res.OutputStream.Write($bytes, 0, $bytes.Length)
 
         } elseif ($method -eq "GET" -and $path -eq "/findtab") {
-            # returns one line per matching tab: "windowId|tabId"
-            $profile    = $req.QueryString["profile"]
-            $urlPattern = $req.QueryString["url"]
-            $safePattern = [WildcardPattern]::Escape($urlPattern)
-            $found = [System.Collections.Generic.List[PSCustomObject]]::new()
-            $windows = $store[$profile]
-            if ($windows) {
-                foreach ($w in $windows) {
-                    foreach ($tab in $w.tabs) {
-                        if ($tab.url -like "*$safePattern*") {
-                            $found.Add([PSCustomObject]@{
-                                line      = "$($w.id)|$($tab.id)"
-                                micActive = [bool]$tab.micActive
-                                audible   = [bool]$tab.audible
-                                index     = [int]$tab.index
-                            })
-                        }
-                    }
-                }
-            }
-            # micActive first (getUserMedia audio stream active = in a call),
-            # then audible (audio output as fallback), then leftmost by tab index
-            $results = ($found | Sort-Object @{Expression='micActive';Descending=$true}, @{Expression='audible';Descending=$true}, @{Expression='index';Descending=$false}).line
+            # one line per matching tab: "windowId|tabId|title" (Server/TabMatch.ps1)
+            $results = Find-MatchingTabs $store[$req.QueryString["profile"]] $req.QueryString["url"]
             $out   = $results -join "`n"
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($out)
             $res.ContentType     = "text/plain; charset=utf-8"

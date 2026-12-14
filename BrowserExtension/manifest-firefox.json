@@ -29,6 +29,7 @@
   "background": {
     "service_worker": "background.js",
     "scripts": [
+      "tab-match.js",
       "background.js"
     ]
   },

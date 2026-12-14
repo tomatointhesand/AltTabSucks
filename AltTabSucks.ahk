@@ -21,6 +21,7 @@ CHROMIUM_EXTRA_FLAGS := ""
 FIREFOX_EXE := ""
 FIREFOX_PROFILE_INI := ""
 #Include *i lib\config.ahk    ; browser paths (gitignored — auto-detected on first launch if absent)
+#Include lib\tab-focus-logic.ahk  ; /findtab lines, which window shows a tab (pure, tested)
 #Include lib\chromium.ahk     ; Chromium profile cycling + tab focus via AltTabSucks server
 #Include lib\firefox.ahk      ; Firefox profile cycling + tab focus via AltTabSucks server
 #Include lib\listview-groups.ahk  ; ListView group headers (tab search)

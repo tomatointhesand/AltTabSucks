@@ -466,22 +466,21 @@ _WaitForTabOrOpen(profileName, cleanPatterns, openUrl, deadline) {
     for pattern in cleanPatterns {
         try {
             http := ComObject("WinHttp.WinHttpRequest.5.1")
-            http.Open("GET", "http://localhost:9876/findtab?profile=" . profileName . "&url=" . pattern, false)
+            http.Open("GET", "http://localhost:9876/findtab?profile=" . _UriEncode(profileName) . "&url=" . _UriEncode(pattern), false)
             http.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
             http.Send()
             body := Trim(StrReplace(http.ResponseText, "`r", ""))
             if body != "" {
-                line := StrSplit(body, "`n")[1]
-                pipe := InStr(line, "|")
-                windowId := Integer(SubStr(line, 1, pipe - 1))
-                tabId := Integer(SubStr(line, pipe + 1))
-                postBody := '{"profile":"' . JsonEscape(profileName) . '","windowId":' . windowId . ',"tabId":' . tabId .
+                tab := _ParseFindTabLine(StrSplit(body, "`n")[1])
+                postBody := '{"profile":"' . JsonEscape(profileName) . '","windowId":' . tab.windowId . ',"tabId":' . tab.tabId .
                 '}'
                 http2 := ComObject("WinHttp.WinHttpRequest.5.1")
                 http2.Open("POST", "http://localhost:9876/switchtab", false)
                 http2.SetRequestHeader("Content-Type", "application/json")
                 http2.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
                 http2.Send(postBody)
+                _ToastWhenTabShown(CHROMIUM_EXE = "" ? "ahk_class MozillaWindowClass ahk_exe firefox.exe"
+                    : "ahk_class Chrome_WidgetWin_1 ahk_exe " . _chromiumExe, profileName, tab.title)
                 return
             }
         } catch {
@@ -603,15 +602,16 @@ FocusTab(profileName, urlPatterns, openUrl) {
     for pattern in (browserOpen ? cleanPatterns : []) {
         try {
             http := ComObject("WinHttp.WinHttpRequest.5.1")
-            http.Open("GET", "http://localhost:9876/findtab?profile=" . profileName . "&url=" . pattern, false)
+            http.Open("GET", "http://localhost:9876/findtab?profile=" . _UriEncode(profileName) . "&url=" . _UriEncode(pattern), false)
             http.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
             http.Send()
             body := Trim(StrReplace(http.ResponseText, "`r", ""))
             if body != "" {
                 for line in StrSplit(body, "`n") {
-                    if !seen.Has(line) {
-                        seen[line] := true
-                        matchLines.Push(line)
+                    tab := _ParseFindTabLine(line)
+                    if !seen.Has(tab.key) {
+                        seen[tab.key] := true
+                        matchLines.Push(tab)
                     }
                 }
             }
@@ -673,10 +673,11 @@ FocusTab(profileName, urlPatterns, openUrl) {
             http3.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
             http3.Send(postBody)
         }
+        _ToastWhenTabShown(winFilter, profileName, "")
         return
     }
 
-    ; Cycle through matches (each line is "windowId|tabId").
+    ; Cycle through matches (each a /findtab line, parsed).
     ; Results are pre-sorted by the server per pattern: audible first, then leftmost tab.
     ; Reset to index 0 whenever arriving from outside the browser so the best tab is always
     ; the first destination; continue cycling when already inside the browser.
@@ -688,36 +689,43 @@ FocusTab(profileName, urlPatterns, openUrl) {
     nextIdx := Mod(currentIdx, matchCount)
     _focusTabLast[cacheKey] := nextIdx + 1
 
-    line := matchLines[nextIdx + 1]
-    pipe := InStr(line, "|")
-    windowId := Integer(SubStr(line, 1, pipe - 1))
-    tabId := Integer(SubStr(line, pipe + 1))
+    tab := matchLines[nextIdx + 1]
 
     ; POST switch command - extension picks it up on its next poll and handles focus natively
-    postBody := '{"profile":"' . JsonEscape(profileName) . '","windowId":' . windowId . ',"tabId":' . tabId . '}'
+    postBody := '{"profile":"' . JsonEscape(profileName) . '","windowId":' . tab.windowId . ',"tabId":' . tab.tabId . '}'
     http2 := ComObject("WinHttp.WinHttpRequest.5.1")
     http2.Open("POST", "http://localhost:9876/switchtab", false)
     http2.SetRequestHeader("Content-Type", "application/json")
     http2.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
     http2.Send(postBody)
 
-    ; Poll every 50ms until a Chromium window becomes active (meaning the extension has
-    ; completed the switch), then show the toast on it. Timeout after 1.5s.
-    _label := profileName
-    _deadline := A_TickCount + 1500
-    SetTimer(() => _WaitChromiumActiveAndToast(_label, _deadline), -50)
+    _ToastWhenTabShown(winFilter, profileName, tab.title)
 }
 
-; Polls until a Chromium window is the active foreground window, then shows the toast.
-; Uses chained one-shot timers to avoid blocking the AHK thread.
-_WaitChromiumActiveAndToast(profileName, deadline) {
-    h := WinActive("ahk_class Chrome_WidgetWin_1 ahk_exe " . _chromiumExe)
-    if h {
-        ShowProfileToast(h, profileName, SampleTitlebarColor(h))
+; The toast for a tab focus hotkey, on the browser window that ends up showing the tab: polled every
+; 50 ms (chained one-shot timers, not blocking the thread) until the window in front is showing it
+; (_WindowShowsTab: the extension has made the switch). The window in front before that may be
+; another one (FocusTab brings any browser window forward first), and the toast would land there,
+; on a window about to be covered. After 2 s it's shown on the browser window in front, or the top
+; one, whatever their titles: the toast is always shown.
+_ToastWhenTabShown(winFilter, label, tabTitle, deadline := 0) {
+    if !deadline
+        deadline := A_TickCount + 2000
+    h := WinActive(winFilter)
+    try shows := h && _WindowShowsTab(WinGetTitle("ahk_id " h), tabTitle)
+    catch
+        shows := false
+    if !shows && A_TickCount < deadline {
+        SetTimer(() => _ToastWhenTabShown(winFilter, label, tabTitle, deadline), -50)
         return
     }
-    if A_TickCount < deadline
-        SetTimer(() => _WaitChromiumActiveAndToast(profileName, deadline), -50)
+    if !h {
+        windows := _VisibleBrowserWindows(winFilter)
+        if !windows.Length
+            return
+        h := windows[1]
+    }
+    try ShowProfileToast(h, label, SampleTitlebarColor(h))
 }
 
 ; Launches the configured Chromium browser with the given profile display name.

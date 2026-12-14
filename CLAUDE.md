@@ -112,10 +112,10 @@ All window filters use `"ahk_class Chrome_WidgetWin_1 ahk_exe " . _chromiumExe`.
 `FocusTab(profileName, urlPatterns, openUrl)` dispatches to `FocusTabFirefox` when `CHROMIUM_EXE = ""`. Otherwise:
 - `urlPatterns` is a single string or an Array of strings; all matching tabs across all patterns are unioned and cycled together
 1. **Steals focus to a browser window before HTTP requests** — required to preserve AHK input eligibility
-2. `GET /findtab` called once per pattern; results unioned (deduped), each pattern's server sort order preserved (audible first, then leftmost)
+2. `GET /findtab` called once per pattern (query URL-encoded); results unioned (deduped by window and tab, `_ParseFindTabLine` in `lib/tab-focus-logic.ahk`), each pattern's server sort order preserved (audible first, then leftmost)
 3. Cycle index resets when arriving from outside the browser
 4. `POST /switchtab` → extension dequeues within 50ms via `chrome.tabs.update` + `chrome.windows.update`
-5. Polls with chained 50ms timers (up to 1.5s) until a browser window is active, then shows toast
+5. `_ToastWhenTabShown` polls with chained 50ms timers until the window in front is showing the tab (its title starts with the tab's, `_WindowShowsTab`), then shows the toast there; after 2s it shows it on the browser window in front (or the top one) regardless, so the toast always shows. The no-match path (opening the URL) and Firefox use it too. `tests/windows/press.ahk` reports the toast it saw and whether it was on the front window
 
 With no browser window open, `FocusTab` skips `/findtab` entirely and launches the browser: the server keeps a closed browser's last tab list (the extension can't report its own exit), so any match would be a dead tab. `FocusTabFirefox` has the same fast path.
 
@@ -139,7 +139,7 @@ MV3 service worker with a dual role:
 
 **Keepalive**: Chrome suspends MV3 service workers between events, which would stop the 50ms poll. Prevented by `chrome.runtime.getPlatformInfo(() => setTimeout(keepAlive, 20000))` — a known workaround.
 
-**URL normalization**: tabs are posted with URL truncated to `origin + first path segment` (e.g. `https://mail.google.com/mail` not the full URL). URL patterns in `FocusTab` must match this normalized form.
+**URL normalization**: tabs are posted with `url` truncated to `origin + first path segment` (e.g. `https://mail.google.com/mail`) and the whole address in `fullUrl`. `FocusTab`'s URL patterns are matched against `fullUrl` (falling back to `url`): the address has to **start with** the pattern, both without `http(s)://` and `www.`, ignoring case, not ending inside a word (`youtube.com` isn't `music.youtube.com` or `youtube.company.com`, `mail/u/1` isn't `mail/u/10`; a pattern ending in a separator like `watch?v=` goes on to anything), a trailing `/` on the pattern dropped. One rule on both platforms: `Server/TabMatch.ps1` and `linux/server/tab_match.py` (the bridge's `FindTab` and Linux `GET /findtab`), and the extension's `BrowserExtension/tab-match.js` (opening a hotkey's URL reuses a tab whose address starts with it; Chrome's service worker `importScripts` it, Firefox's manifest lists it), all tested against the cases in `shared/tab-match-cases.json` (`tests/ps/test-tab-match.ps1`, `linux/server/tests/test_tab_match.py`, `node tests/js/test-tab-match.js`)
 
 **Dual manifests**: `manifest.json` is for Chrome (includes `windows` permission); `manifest-firefox.json` is for Firefox (omits `windows` — Firefox MV3 rejects it, and `chrome.windows` is gated on `if (chrome.windows)` in background.js). The Firefox packaging script swaps in `manifest-firefox.json` before signing. Never merge the two manifests back into one.
 
@@ -155,7 +155,7 @@ Endpoints:
 - `DELETE /tabs?profile=` — remove a profile's tab state (called by options page when profile name changes)
 - `GET /tabs` — return all stored profile tab state as JSON
 - `GET /activetitles?profile=` — newline-separated active tab titles per window
-- `GET /findtab?profile=&url=` — `windowId|tabId` lines matching URL pattern (wildcard-escaped before `-like`); sorted micActive → audible → leftmost
+- `GET /findtab?profile=&url=` — `windowId|tabId|title` lines (title last, may contain `|`) for the tabs whose whole address starts with the pattern (the rule under URL normalization below; `Server/TabMatch.ps1`); sorted micActive → audible → leftmost
 - `POST /switchtab` — queue a tab-focus command; accepts `{profile, windowId, tabId}` or `{profile, openUrl}`; body capped at 4 KB
 - `GET /switchtab?profile=` — dequeue pending command for a profile
 - `POST /profiles` — AHK pushes browser profile display-name list at startup

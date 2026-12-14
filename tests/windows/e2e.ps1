@@ -223,6 +223,8 @@ try {
                            urlPatterns = @("localhost:9876/hotkeys-ui", "localhost:9876/debugtabs"); openUrl = "http://localhost:9876/hotkeys-ui" }
         [PSCustomObject]@{ type = "tabFocus"; title = "E2E missing tab"; key = "Ctrl+Alt+Shift+F8"; enabled = $true; profileName = "Profile 1"
                            urlPatterns = @("localhost:9876/profiles"); openUrl = "http://localhost:9876/profiles" }
+        [PSCustomObject]@{ type = "tabFocus"; title = "E2E deep pattern"; key = "Ctrl+Alt+Shift+F6"; enabled = $true; profileName = "Profile 1"
+                           urlPatterns = @("localhost:9876/profiles?e2e=deep"); openUrl = "http://localhost:9876/profiles?e2e=deep" }
         [PSCustomObject]@{ type = "profileCycle"; title = "E2E cycle profile"; key = "Ctrl+Alt+Shift+F7"; enabled = $true; profileName = "Profile 1" })
     $ats = Get-AltTabSucks
     $save = Invoke-Api POST "/hotkeys-config" @{ bindings = $tabBindings; fileHash = $cfg.Json.fileHash }
@@ -234,6 +236,11 @@ try {
         $wins = @((Invoke-Api GET "/tabs").Json."Profile 1")
         $w = @($wins | Where-Object { $_.focused }) + @($wins) | Select-Object -First 1
         "$((@($w.tabs) | Where-Object { $_.active } | Select-Object -First 1).url)"
+    }
+    function Get-ActiveTabFullUrl {  # the same tab's whole address (url is cut to the first path segment)
+        $wins = @((Invoke-Api GET "/tabs").Json."Profile 1")
+        $w = @($wins | Where-Object { $_.focused }) + @($wins) | Select-Object -First 1
+        "$((@($w.tabs) | Where-Object { $_.active } | Select-Object -First 1).fullUrl)"
     }
     function Open-Tab([string]$url) { Invoke-Api POST "/switchtab" @{ profile = "Profile 1"; openUrl = $url } | Out-Null }
     function Press-Esc {  # closes the tab search popup (Esc, with AutoHotkey's popup in front)
@@ -262,11 +269,13 @@ try {
     Check ($r["before"] -match "notepad") "  (pressed from Notepad)" "before=$($r['before']) $($r['error'])"
     Check ($r["active"] -eq "msedge.exe") "a tab focus hotkey pressed in another app brings Edge to the front" "active=$($r['active'])"
     Check (Wait-Until { (Get-ActiveTabUrl) -match "localhost:9876/hotkeys-ui" } 10) "  ...on the matching tab" (Get-ActiveTabUrl)
+    Check ($r["toast"] -eq "PROFILE 1" -and $r["toastOnFront"] -eq "1") "  ...with the profile's toast on the window in front" "toast=$($r['toast']) on front=$($r['toastOnFront'])"
 
     Open-Tab "http://localhost:9876/activetitles"
     Wait-Until { (Get-ActiveTabUrl) -notmatch "hotkeys-ui" } 10 | Out-Null
     $r = Press "^!+{F9}"
     Check (Wait-Until { (Get-ActiveTabUrl) -match "localhost:9876/hotkeys-ui" } 10) "pressed inside Edge, it switches to the matching tab" "$(Get-ActiveTabUrl), active window $($r['active'])"
+    Check ($r["toast"] -eq "PROFILE 1" -and $r["toastOnFront"] -eq "1") "  ...with the toast" "toast=$($r['toast']) on front=$($r['toastOnFront'])"
 
     Open-Tab "http://localhost:9876/debugtabs"
     Wait-Until { (Get-ActiveTabUrl) -match "debugtabs" } 10 | Out-Null
@@ -276,6 +285,18 @@ try {
 
     $r = Press "^!+{F8}"
     Check (Wait-Until { (Get-ActiveTabUrl) -match "localhost:9876/profiles" } 10) "with no matching tab, it opens the URL in a new tab" "$(Get-ActiveTabUrl), active window $($r['active'])"
+    Check ($r["toast"] -eq "PROFILE 1") "  ...with the toast" "toast=$($r['toast'])"
+
+    # A pattern past the first path segment: matched anywhere in the tab's whole address. Another
+    # tab on the same page without the query (the one F8 just opened) mustn't count.
+    Open-Tab "http://localhost:9876/profiles?e2e=deep"
+    Wait-Until { (Get-ActiveTabFullUrl) -match "e2e=deep" } 10 | Out-Null
+    Open-Tab "http://localhost:9876/activetitles"
+    Wait-Until { (Get-ActiveTabUrl) -match "activetitles" } 10 | Out-Null
+    $tabsBeforeDeep = @((Invoke-Api GET "/tabs").Json."Profile 1" | ForEach-Object { @($_.tabs) }).Count
+    $r = Press "^!+{F6}"
+    Check (Wait-Until { (Get-ActiveTabFullUrl) -match "profiles\?e2e=deep" } 10) "a pattern with a path and query matches its tab" "$(Get-ActiveTabFullUrl)"
+    Check (@((Invoke-Api GET "/tabs").Json."Profile 1" | ForEach-Object { @($_.tabs) }).Count -eq $tabsBeforeDeep) "  ...without opening another" "$tabsBeforeDeep before"
     Get-Process Notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 
     # ---- split / merge, and cycling browser windows -------------------------------------------

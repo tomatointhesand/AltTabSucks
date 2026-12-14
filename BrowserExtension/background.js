@@ -1,3 +1,6 @@
+// The tab matching rule, shared with the servers (tab-match.js; Firefox loads it from its manifest).
+if (typeof importScripts === 'function') importScripts('tab-match.js');
+
 const SERVER = 'http://localhost:9876/tabs';
 
 // Tracks the most recent splitTab for each profile: { [profileName]: { sourceWindowId,
@@ -261,18 +264,11 @@ async function pollSwitchQueue() {
       const cmd = await res.json();
       if (cmd && cmd.openUrl && /^https?:\/\//i.test(cmd.openUrl)) {
         try {
-          const u = new URL(cmd.openUrl);
-          const seg = u.pathname.split('/')[1];
-          const normalized = u.origin + (seg ? '/' + seg : '');
+          // A tab already showing the URL (its address starts with it, the hotkeys' rule) is
+          // reused rather than opening another: FocusTab finds no match for a moment while a tab
+          // it opened is still loading, and a second press would open a duplicate.
           const allTabs = await chrome.tabs.query({});
-          const existing = allTabs.find(t => {
-            const raw = t.pendingUrl || t.url;
-            try {
-              const tu = new URL(raw);
-              const tseg = tu.pathname.split('/')[1];
-              return tu.origin + (tseg ? '/' + tseg : '') === normalized;
-            } catch { return false; }
-          });
+          const existing = allTabs.find(t => urlMatchesPattern(t.pendingUrl || t.url, cmd.openUrl));
           if (existing) {
             await chrome.tabs.update(existing.id, { active: true });
             if (chrome.windows) await chrome.windows.update(existing.windowId, { focused: true });

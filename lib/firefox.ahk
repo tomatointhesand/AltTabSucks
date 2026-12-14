@@ -228,15 +228,16 @@ FocusTabFirefox(profileName, urlPatterns, openUrl) {
     for pattern in cleanPatterns {
         try {
             http := ComObject("WinHttp.WinHttpRequest.5.1")
-            http.Open("GET", "http://localhost:9876/findtab?profile=" . profileName . "&url=" . pattern, false)
+            http.Open("GET", "http://localhost:9876/findtab?profile=" . _UriEncode(profileName) . "&url=" . _UriEncode(pattern), false)
             http.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
             http.Send()
             body := Trim(StrReplace(http.ResponseText, "`r", ""))
             if body != "" {
                 for line in StrSplit(body, "`n") {
-                    if !seen.Has(line) {
-                        seen[line] := true
-                        matchLines.Push(line)
+                    tab := _ParseFindTabLine(line)
+                    if !seen.Has(tab.key) {
+                        seen[tab.key] := true
+                        matchLines.Push(tab)
                     }
                 }
             }
@@ -273,6 +274,7 @@ FocusTabFirefox(profileName, urlPatterns, openUrl) {
                 http.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
                 http.Send(postBody)
             }
+            _ToastWhenTabShown("ahk_class MozillaWindowClass ahk_exe firefox.exe", profileName, "")
             return
         }
         ; No Firefox windows at all — safe to launch a new instance with -P
@@ -288,32 +290,17 @@ FocusTabFirefox(profileName, urlPatterns, openUrl) {
     nextIdx    := Mod(currentIdx, matchCount)
     _focusTabLastFF[cacheKey] := nextIdx + 1
 
-    line     := matchLines[nextIdx + 1]
-    pipe     := InStr(line, "|")
-    windowId := Integer(SubStr(line, 1, pipe - 1))
-    tabId    := Integer(SubStr(line, pipe + 1))
+    tab := matchLines[nextIdx + 1]
 
     escapedProfile := StrReplace(StrReplace(profileName, "\", "\\"), '"', '\"')
-    postBody := '{"profile":"' . escapedProfile . '","windowId":' . windowId . ',"tabId":' . tabId . '}'
+    postBody := '{"profile":"' . escapedProfile . '","windowId":' . tab.windowId . ',"tabId":' . tab.tabId . '}'
     http2 := ComObject("WinHttp.WinHttpRequest.5.1")
     http2.Open("POST", "http://localhost:9876/switchtab", false)
     http2.SetRequestHeader("Content-Type", "application/json")
     http2.SetRequestHeader("X-AltTabSucks-Token", _serverToken)
     http2.Send(postBody)
 
-    _label    := profileName
-    _deadline := A_TickCount + 1500
-    SetTimer(() => _WaitFirefoxActiveAndToast(_label, _deadline), -50)
-}
-
-_WaitFirefoxActiveAndToast(profileName, deadline) {
-    h := WinActive("ahk_class MozillaWindowClass ahk_exe firefox.exe")
-    if h {
-        ShowProfileToast(h, profileName, SampleTitlebarColor(h))
-        return
-    }
-    if A_TickCount < deadline
-        SetTimer(() => _WaitFirefoxActiveAndToast(profileName, deadline), -50)
+    _ToastWhenTabShown("ahk_class MozillaWindowClass ahk_exe firefox.exe", profileName, tab.title)
 }
 
 ; Launches Firefox with the given profile display name using -P flag.
